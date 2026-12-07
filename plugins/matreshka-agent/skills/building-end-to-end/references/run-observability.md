@@ -213,7 +213,7 @@ Use `EXACT`, `PARTIAL`, `UNAVAILABLE`. Never call wall-clock active compute time
 
 ## Token/usage metrics
 
-Runtime token counts remain host telemetry only:
+At stage entry/exit and model-call completion actively sample host usage. Record actual skill invocations at dispatch. Apply [stage-activity.md](stage-activity.md) for counters, attribution and offline capture. Runtime token counts remain host telemetry only:
 
 - `EXACT` — all relevant compatible counters are available and aggregate without double count;
 - `PARTIAL` — exact observed subset only;

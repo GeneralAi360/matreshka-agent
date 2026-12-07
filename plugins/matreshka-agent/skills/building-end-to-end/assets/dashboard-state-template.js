@@ -141,6 +141,7 @@ window.MATRESHKA_RUN_STATE = {
     "evidenceCount": 0,
     "blockedReason": null
   },
+  "stageActivity": [],
   "stages": [],
   "tasks": [],
   "requirements": {
