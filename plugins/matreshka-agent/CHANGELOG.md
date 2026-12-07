@@ -8,6 +8,8 @@ All notable changes to Matreshka Agent are recorded here.
 
 ### Added
 
+- Introduced a bilingual project console with a readiness ring, open stage timeline, clarification counts, status-grouped plan, manual and automatic progress refresh and verified upstream update notices.
+
 - Added an accessible stage timeline, observed per-stage token chart, actual skill invocations, readable requirements and safety checks, offline branding and developer attribution. The recorder supports delivered OpenAI/Anthropic usage and exclusive Codex thread-counter differences.
 
 - Check config ownership, split roots, safe examples and optional read-only Git probes at bootstrap. Guard completed projections against unfinished gates, tasks and pending decisions.

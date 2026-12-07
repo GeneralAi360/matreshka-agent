@@ -322,3 +322,5 @@ On resume/mismatch:
 9. record mismatch + exact next action.
 
 A stale or broken screen is an observability defect, never proof that product/design is complete or incomplete.
+
+At launch apply the [panel refresh, language and version check](stage-activity.md#panel-refresh-language-and-package-updates) contract. Stage details and the current plan stay open.

@@ -100,20 +100,6 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 16px 0 }
 .brand {display:inline-flex; align-items:center; gap:10px; font-size:clamp(21px,3vw,31px)}
 .brand::before {content:""; width:48px; height:54px; flex:none; background:var(--mascot) center / contain no-repeat}
 .header {padding-block:clamp(16px,2.8vw,32px)}
-.journey {background:#4e345c; color:#fff; border-radius:var(--radius); padding:clamp(20px,3.1vw,39px); margin:12px 0 16px}
-.journey .eyebrow,.journey .metric-note {color:#eee4f3}
-.journey-head {display:flex; align-items:flex-end; justify-content:space-between; gap:18px}
-.journey h2 {font:550 clamp(26px,4.2vw,48px)/1.08 var(--heading); letter-spacing:-.045em; margin:7px 0 0}
-.journey .progress-num {color:#fff; font-size:clamp(34px,5vw,62px); margin:0; white-space:nowrap}
-.rail {display:flex; gap:4px; margin:24px 0 12px}
-.track {display:block; flex:1; height:8px; min-width:0; border-radius:10px; background:#817088}
-.track.done {background:#a6e1bb}.track.doing {background:repeating-linear-gradient(115deg,#ffab76 0 7px,#ffd2af 7px 12px)}
-.track.stopped {background:#ff929a}.track.skipped {background:repeating-linear-gradient(120deg,#a591ab 0 2px,transparent 2px 5px);border:1px solid #aa98b1}
-.track.some {background:linear-gradient(90deg,#e6cee9 50%,#817088 50%)}
-.route {list-style:none; display:grid; grid-template-columns:repeat(auto-fit,minmax(76px,1fr)); gap:14px 8px; margin:0; padding:0}
-.route li {min-width:0; line-height:1.2}.route strong,.route small {display:block;overflow-wrap:anywhere}
-.route strong {font-size:13px; font-weight:600}.route small {font-size:12px; color:#efe5f5; margin-top:4px}
-.route .track {display:none}.route [aria-current="step"] strong {text-decoration: underline; text-underline-offset:3px}
 .summary-strip {display:grid; grid-template-columns:1.3fr 1fr; gap:16px; margin:0 0 20px}
 .summary-strip .card {padding:18px 22px}.summary-strip .next {font-size:clamp(19px,2vw,26px)}
 .dash-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px}
@@ -130,22 +116,332 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 16px 0 }
 .site-credit {margin-top:38px;padding:20px 0 8px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px 24px;align-items:center;flex-wrap:wrap}
 .site-credit a {color:var(--text);text-decoration:underline;text-underline-offset:3px;display:inline-flex;align-items:center;min-height:44px;gap:10px}
 .site-credit img {width:40px;height:36px;background:#fbfaf7;border-radius:7px;padding:3px}.site-credit small {display:block;color:var(--muted);text-decoration:none}
-@media(max-width:950px){.route {grid-template-columns:repeat(5,minmax(0,1fr))}.route .track {display:block;margin-bottom:6px;height:4px}}
-@media(max-width:650px){.dash-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.activity-grid,.summary-strip{grid-template-columns:1fr;gap:10px}.route{grid-template-columns:repeat(3,minmax(0,1fr))}.journey-head{align-items:start}.journey-head .metric-note{font-size:12px}.brand::before{width:40px;height:45px}}
-@media(max-width:380px){.dash-cards{grid-template-columns:1fr}.route{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.dash-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.activity-grid,.summary-strip{grid-template-columns:1fr;gap:10px}.brand::before{width:40px;height:45px}}
+@media(max-width:380px){.dash-cards{grid-template-columns:1fr}}
 @media(forced-colors:active){.track,.meter{border:1px solid CanvasText}.track.done,.meter i{background:Highlight;forced-color-adjust:none}.track.doing{border:2px dashed Highlight}}
+.masthead {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 18px}
+.brand::before {width:48px;height:48px;border-radius:50%;background-color:var(--wash);background-size:178%;background-position:50% 10%;border:1px solid var(--line)}
+.board-tools {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.board-tools fieldset {margin:0;border:0;padding:0;display:flex}
+.board-tools label {cursor:pointer;font:600 13px/1.2 var(--heading);color:var(--muted);padding:13px 8px;border-bottom:2px solid transparent}
+.board-tools label:has(:checked) {color:var(--ink);border-color:var(--action)}
+.board-tools label:focus-within,button:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
+.hidden-input {position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+.board-tools button {border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:9px;font:500 13px var(--body);padding:8px 12px;min-height:40px;cursor:pointer}
+.board-tools button:hover {border-color:var(--action)}
+.en-copy,.snapshot-en {display:none}
+.wrap:has(#language-en:checked) .en-copy {display:inline}
+.wrap:has(#language-en:checked) .snapshot-en {display:block}
+.wrap:has(#language-en:checked) :is(.ru-copy,.snapshot-ru){display:none}
+.console {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.13fr);align-items:stretch;gap:18px;margin:14px 0 22px}
+.instrument,.itinerary,.board-lane,.check-group {color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:18px;min-width:0}
+.instrument {padding:clamp(19px,2.6vw,35px);display:flex;flex-direction:column;gap:15px;background:radial-gradient(var(--line) .7px,transparent .9px) 0 0/13px 13px,var(--surface)}
+.instrument .instrument-top {display:flex;align-items:center;gap:18px}
+.dial {flex:none;display:grid;place-items:center;width:92px;height:92px;position:relative;border-radius:50%;background:conic-gradient(from -90deg,var(--action) var(--angle),var(--violet) 0);isolation:isolate}
+.dial::before {content:"";position:absolute;inset:7px;border-radius:inherit;background:var(--surface);z-index:-1}
+.dial .progress-num {margin:0;color:var(--ink);font:550 24px/1 var(--heading);letter-spacing:-.04em}
+.instrument h2 {font:550 clamp(25px,3vw,40px)/1.1 var(--heading);letter-spacing:-.045em;margin:5px 0 0}
+.action-line,.checkline {background:var(--surface);border-inline-start:3px solid var(--action);padding:8px 12px}
+.action-line.awaiting {border-color:var(--warn)}
+.action-line .next {font-size:clamp(18px,2vw,24px);margin:4px 0 0}.checkline {border-color:var(--line)}
+.question-progress {padding:8px 12px;background:var(--surface);font-size:13px;color:var(--muted)}
+.question-progress progress {display:block;width:100%;height:7px;margin-top:7px;accent-color:var(--action)}
+.itinerary {padding:17px 22px}.itinerary h2,.check-group h2 {margin:0 0 11px;font:550 20px/1.2 var(--heading)}
+.route {list-style:none;display:block;margin:0;padding:0}
+.route li {position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:29px;padding:3px 0}
+.route li:not(:last-child)::after {content:"";position:absolute;top:calc(50% + 6px);bottom:calc(-50% + 6px);left:7px;border-left:1px solid var(--line)}
+.route .node {display:block;width:11px;height:11px;border:1.5px solid var(--muted);border-radius:50%;justify-self:center}
+.route .done .node {border-color:var(--good);background:var(--good)}
+.route .doing .node {border:3px solid var(--action);box-shadow:0 0 0 3px var(--wash);animation:node-pulse 2s ease-in-out infinite}
+.route .stopped .node {border-color:var(--bad);border-radius:2px}.route .some .node {background:linear-gradient(90deg,var(--action) 50%,transparent 50%)}
+.route .skipped .node {border-style:dashed}.route strong {color:var(--ink);font:550 14px/1.3 var(--body)}.route small {margin:0;color:var(--muted);font-size:12px;text-align:end}
+.route .doing strong,.route .doing small {color:var(--action);font-weight:700}.route [aria-current="step"] strong{text-decoration:none}
+@keyframes node-pulse {50%{box-shadow:0 0 0 5px var(--wash)}}
+@media(prefers-reduced-motion:reduce){.route .doing .node{animation:none}}
+.task-board {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:12px}
+.board-lane {padding:14px}.board-lane h3 {margin:0 0 12px;font:550 16px var(--heading);display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.board-lane h3 small {font:500 12px var(--body);color:var(--muted)}.work-item {padding:11px 0;border-top:1px solid var(--line)}
+.work-item .task-id {display:block;font:12px/1.6 ui-monospace,monospace;color:var(--action)}
+.work-item p {margin:3px 0;color:var(--muted);font-size:13px}.work-item strong {font-size:14px}
+.check-group {padding:20px;margin:20px 0}.check-group .card {border:0;padding:0}.check-group .section-title{margin:18px 0 8px;font-size:20px}.link-status{font:13px/1.4 var(--body);color:var(--muted)}
+@media(max-width:740px){.console{grid-template-columns:1fr}.instrument .fine{margin-top:0}.masthead{align-items:center}.navtabs{order:3;flex-basis:100%}.dial{width:76px;height:76px}.itinerary{padding:16px 19px}.task-board{grid-template-columns:1fr}}
+@media(max-width:420px){.masthead{gap:4px 8px}.board-tools{gap:6px}.board-tools button{padding-inline:6px}.brand{font-size:20px;gap:5px}.brand::before{width:39px;height:39px}.navtabs{margin-top:0}.instrument .instrument-top{gap:12px}}
+@media(forced-colors:active){.dial{border:2px solid CanvasText}.route .doing .node{border:3px double Highlight}.route .done .node{forced-color-adjust:none;background:Highlight}}
 </style>
 </head>
 <body>
-<div class="wrap"><header class="masthead"><div class="brand">Матрёшка Агент</div><nav class="navtabs" aria-label="Разделы панели"><a href="#overview">Обзор</a><a href="#activity">Токены и навыки</a><a id="context-link" href="#context-optimization" hidden>Контекст</a><a href="#build-flow">Ход работы</a></nav></header><div id="app"><!--MATRESHKA_SUMMARY_START-->
+<div class="wrap"><header class="masthead"><div class="brand"><span class="ru-copy" lang="ru">Матрёшка Агент</span><span class="en-copy" lang="en">Matreshka Agent</span></div><nav class="navtabs" aria-label="Навигация / Navigation"><a href="#overview"><span class="ru-copy" lang="ru">Обзор</span><span class="en-copy" lang="en">Overview</span></a><a href="#build-flow"><span class="ru-copy" lang="ru">План</span><span class="en-copy" lang="en">Plan</span></a><a href="#activity"><span class="ru-copy" lang="ru">Ресурсы</span><span class="en-copy" lang="en">Resources</span></a><a href="#engineering"><span class="ru-copy" lang="ru">Проверки</span><span class="en-copy" lang="en">Checks</span></a><a id="context-link" href="#context-optimization" hidden><span class="ru-copy" lang="ru">Контекст</span><span class="en-copy" lang="en">Context</span></a></nav><div class="board-tools"><button id="refresh" type="button" hidden>↻ <span class="ru-copy" lang="ru">Обновить</span><span class="en-copy" lang="en">Refresh</span></button><fieldset aria-label="Язык / Language"><label><input class="hidden-input" type="radio" id="language-ru" name="language" value="ru" checked>RU</label><label><input class="hidden-input" type="radio" id="language-en" name="language" value="en">EN</label></fieldset></div></header><div id="app"><!--MATRESHKA_SUMMARY_START-->
 Снимок прогресса ещё не сохранён.
-<!--MATRESHKA_SUMMARY_END--></div><footer class="site-credit"><a href="https://alexandrshinkevich.com"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjMyOSAzMyA4NzkgNzEwIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUiPjx0aXRsZSBpZD0idGl0bGUiPtCQ0LvQtdC60YHQsNC90LTRgCDQqNC40L3QutC10LLQuNGHOiDQt9C90LDQuiAwMTwvdGl0bGU+PGcgZmlsbD0iIzQ3MTA0MSI+PHBhdGggZD0iTSAzODAgNjkyIEwgNzY3LjUgODQgTCAxMTU3IDY5MiBMIDEwNTcgNjkyIEwgNzY3LjUgMTE5IEwgNDc4IDY5MiBaIi8+PHBhdGggZD0iTSA1NjkgNTcyIEMgNjEzIDQ5OSA2NzkgNDU4IDc0MyA0NTQgQyA3NTkgNDUyLjcgNzc3IDQ1Mi43IDc5MyA0NTQgQyA4NjIgNDYwIDkyOCA1MDMgOTY3IDU3MiBDIDkxNSA1MDcgODQ4IDQ2NyA3NjggNDY3IEMgNjg4IDQ2NyA2MTkgNTA3IDU2OSA1NzIgWiIvPjxjaXJjbGUgY3g9Ijc2OCIgY3k9IjQ2MCIgcj0iMjUuNSIvPjxyZWN0IHg9IjU2MCIgeT0iNjU5IiB3aWR0aD0iNDE2IiBoZWlnaHQ9IjI4IiByeD0iMTQiLz48L2c+PC9zdmc+Cg==" alt=""><span><small>Разработал</small>Александр Шинкевич · alexandrshinkevich.com</span></a><a href="https://github.com/GeneralAi360/matreshka-agent">Репозиторий на GitHub ↗</a></footer></div>
+<!--MATRESHKA_SUMMARY_END--></div><footer class="site-credit"><a href="https://alexandrshinkevich.com"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjMyOSAzMyA4NzkgNzEwIiByb2xlPSJpbWciIGFyaWEtbGFiZWxsZWRieT0idGl0bGUiPjx0aXRsZSBpZD0idGl0bGUiPtCQ0LvQtdC60YHQsNC90LTRgCDQqNC40L3QutC10LLQuNGHOiDQt9C90LDQuiAwMTwvdGl0bGU+PGcgZmlsbD0iIzQ3MTA0MSI+PHBhdGggZD0iTSAzODAgNjkyIEwgNzY3LjUgODQgTCAxMTU3IDY5MiBMIDEwNTcgNjkyIEwgNzY3LjUgMTE5IEwgNDc4IDY5MiBaIi8+PHBhdGggZD0iTSA1NjkgNTcyIEMgNjEzIDQ5OSA2NzkgNDU4IDc0MyA0NTQgQyA3NTkgNDUyLjcgNzc3IDQ1Mi43IDc5MyA0NTQgQyA4NjIgNDYwIDkyOCA1MDMgOTY3IDU3MiBDIDkxNSA1MDcgODQ4IDQ2NyA3NjggNDY3IEMgNjg4IDQ2NyA2MTkgNTA3IDU2OSA1NzIgWiIvPjxjaXJjbGUgY3g9Ijc2OCIgY3k9IjQ2MCIgcj0iMjUuNSIvPjxyZWN0IHg9IjU2MCIgeT0iNjU5IiB3aWR0aD0iNDE2IiBoZWlnaHQ9IjI4IiByeD0iMTQiLz48L2c+PC9zdmc+Cg==" alt=""><span><small><span class="ru-copy" lang="ru">Разработал</span><span class="en-copy" lang="en">Developed by</span></small><span class="ru-copy" lang="ru">Александр Шинкевич</span><span class="en-copy" lang="en">Alexander Shinkevich</span> · alexandrshinkevich.com</span></a><a href="https://github.com/GeneralAi360/matreshka-agent"><span class="ru-copy" lang="ru">Репозиторий на GitHub ↗</span><span class="en-copy" lang="en">GitHub repository ↗</span></a></footer></div>
 <script>
 /*MATRESHKA_SNAPSHOT_START*/
 window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
 /*MATRESHKA_SNAPSHOT_END*/
 </script>
+<script type="application/json" id="dashboard-en">{
+ "Backend-разработчик": "Backend developer",
+ "E2E-специалист": "End-to-end test specialist",
+ "Frontend-разработчик": "Frontend developer",
+ "G2: пробел покрытия": "G2 coverage gap",
+ "UI-специалист": "UI specialist",
+ "UX, консистентность, accessibility, motion": "UX, consistency, accessibility and motion",
+ "· байты, не токены": "· measured in bytes",
+ "· областей:": "· areas:",
+ "· пропущено:": "· skipped:",
+ "Автопроверка": "Automatic check",
+ "Актуально": "Current",
+ "Б": "B",
+ "Без специализации": "Generalist",
+ "Блокер:": "Blocked by:",
+ "Браузер:": "Browser:",
+ "Браузерная проверка": "Browser checks",
+ "В работе": "In progress",
+ "Визуальная проверка": "Visual verification",
+ "Впереди": "Upcoming",
+ "Время не зафиксировано": "Time not recorded",
+ "Всего за запуск:": "Run total:",
+ "Высокая нагрузка": "High load",
+ "Готов к сохранению": "Ready to save",
+ "Готовность результата": "Delivery status",
+ "Готово": "Done",
+ "Дашборд ничего не меняет сам": "Dashboard is read-only",
+ "Деградированный": "Degraded",
+ "Дизайн актуален": "Design is current",
+ "Дизайн и UX": "Design and UX",
+ "Дизайн-инженер": "Design engineer",
+ "Дизайн-ревью": "Design review",
+ "Дизайн-ревьюер": "Design reviewer",
+ "Документация": "Documentation",
+ "Документация актуальна": "Documentation is current",
+ "Документация не требуется": "Documentation not required",
+ "Доступно обновление навыка": "Skill update available",
+ "Есть расхождение": "Drift detected",
+ "Ещё не записаны": "None recorded yet",
+ "Ещё не запускались": "Not run yet",
+ "Ещё не измерено": "Not measured yet",
+ "Ещё не назначены": "None assigned yet",
+ "Заблокировано": "Blocked",
+ "Завершение": "Handoff",
+ "Завершено": "Complete",
+ "Завершённые задачи из текущего плана.": "Completed tasks in the current plan.",
+ "Заглушка": "Placeholder",
+ "Задача": "Brief",
+ "Задачи появятся после согласования плана.": "Tasks will appear once the plan is agreed.",
+ "Задачи разработки": "Development tasks",
+ "Задействованные навыки": "Skills used",
+ "Замороженная версия правил для UI-задач": "Pinned rules for interface tasks",
+ "Запуск процессов:": "Run processes:",
+ "Затронутые области": "Affected areas",
+ "Затронутые области ниже": "Affected areas are listed below",
+ "Зафиксировано": "Recorded",
+ "Здесь появятся проверки, например доступ к личным данным или хранение ключей.": "Checks can cover personal data access or key storage.",
+ "Изменения": "Changes",
+ "Изменено": "Changed",
+ "Измерено": "Measured",
+ "Интервью": "Interview",
+ "Интерфейсы": "Interfaces",
+ "Исходный бриф и требования": "Brief and requirements",
+ "Итоговый контроль": "Final check",
+ "КБ": "KB",
+ "Карта проекта": "Project map",
+ "Код-ревью и повторная проверка": "Code review and recheck",
+ "Контекст": "Context",
+ "Контекст / специалист": "Context / specialist",
+ "Конфликт дизайна": "Design conflict",
+ "Конфликт документации": "Documentation conflict",
+ "Критично": "Critical",
+ "Локальные изменения:": "Local edits:",
+ "МБ": "MB",
+ "Максимальная скорость": "Maximum speed",
+ "Максимальное качество": "Maximum quality",
+ "Маршрут проекта": "Project timeline",
+ "Направление": "Direction",
+ "Не выбрано": "Not selected",
+ "Не запускалось": "Not run",
+ "Не измерен": "Not measured",
+ "Не начато": "Not started",
+ "Не определены": "Not defined",
+ "Не требуется": "Not required",
+ "Не требуются": "Not required",
+ "Недоступно": "Unavailable",
+ "Независимая приёмка G4": "Independent acceptance (G4)",
+ "Независимая сверка брифа и спецификации G2": "Independent brief and spec check (G2)",
+ "Неизвестно": "Unknown",
+ "Нельзя проверить": "Cannot verify",
+ "Несогласованность экранов блокирует чистое завершение": "Screen inconsistencies block clean completion",
+ "Нет": "No",
+ "Нет снимка": "No snapshot",
+ "Низкая нагрузка": "Low load",
+ "Новый проект": "New project",
+ "Норма": "Healthy",
+ "Нужен ваш ответ": "Your input is needed",
+ "Нужен ваш ответ · Matreshka": "Your input is needed · Matreshka",
+ "Нужна передача": "Handoff required",
+ "Нужно выбрать направление": "Choose a direction",
+ "Нужно изучить текущий дизайн": "Review the current design",
+ "Нужно обновить DESIGN.md": "Update DESIGN.md",
+ "Нужно подтверждение": "Approval needed",
+ "Нужны исправления": "Changes requested",
+ "Областей:": "Areas:",
+ "Обновление заблокировано": "Update blocked",
+ "Обновлено ·": "Updated ·",
+ "Общее время": "Elapsed time",
+ "Общий прогресс": "Overall progress",
+ "Обычный разработчик": "Developer",
+ "Ограничения проверок:": "Verification limits:",
+ "Одобрено": "Approved",
+ "Ожидаем следующий этап": "Waiting for the next stage",
+ "Ожидает": "Pending",
+ "Ожидает проверки": "Pending verification",
+ "Описание": "Specification",
+ "Основание:": "Based on:",
+ "Отложено": "Deferred",
+ "Ошибка": "Failed",
+ "Ошибки консоли:": "Console errors:",
+ "Ошибок:": "Failed:",
+ "Первый результат появится после проверки.": "The first result will appear after verification.",
+ "Передача": "Handoff",
+ "Передача файлов": "File transfer",
+ "План": "Planning",
+ "План и трассировка G3": "Planning and traceability (G3)",
+ "План составляется": "Planning in progress",
+ "По этапам учтено": "Recorded across stages:",
+ "Подтверждение не требуется": "No approval needed",
+ "Подтверждённые требования": "Verified requirements",
+ "Пока не определён": "Not defined yet",
+ "Пока нет записанных вызовов навыков.": "No skill invocations recorded yet.",
+ "Полная строгость": "Full rigor",
+ "Полнота проверок": "Verification coverage",
+ "Полнота уточнений G1": "Clarification check (G1)",
+ "Полный автомат": "Automatic",
+ "Полный аудит не запускается на каждом сообщении": "A full audit is triggered only when needed",
+ "После согласования плана здесь появятся задачи.": "Tasks will appear once the plan is agreed.",
+ "При новом подтверждённом сигнале": "At the next confirmed signal",
+ "Причина не указана": "No reason recorded",
+ "Причина проверки": "Reason for check",
+ "Приёмка": "Acceptance",
+ "Проверено": "Verified",
+ "Проверка заблокирована": "Verification blocked",
+ "Проверки": "Checks",
+ "Проверки безопасности": "Security checks",
+ "Проверки и разрешения": "Checks and permissions",
+ "Проверяется после верификации поведения": "Reviewed after behavior is verified",
+ "Прогресс проекта": "Project progress",
+ "Продолжение проекта": "Continuing project",
+ "Проект": "Project",
+ "Пройдено": "Passed",
+ "Пройдены проверки, для которых сохранён результат. Заблокировано:": "Passed checks have a recorded result. Blocked:",
+ "Пропущено": "Skipped",
+ "Прототипы:": "Prototypes:",
+ "Разработка": "Development",
+ "Разработка RED → GREEN": "Red–green development",
+ "Разрешения": "Permissions",
+ "Разрешено": "Allowed",
+ "Расход по этапам пока не измерен.": "No per-stage readings yet.",
+ "Реализовано": "Implemented",
+ "Ревью": "Review",
+ "Ревью заблокировано": "Review blocked",
+ "Режим:": "Mode:",
+ "Рекомендации": "Recommendations",
+ "Рекомендован откат:": "Rollbacks recommended:",
+ "Ручная проверка": "Manual check",
+ "С начала запуска.": "Since the run started.",
+ "С сопровождением": "Assisted",
+ "Сбалансированный": "Balanced",
+ "Свежий native G2": "Fresh native G2",
+ "Свежий внешний G2": "Fresh external G2",
+ "Сверка": "Cross-check",
+ "Сверка требований со спецификацией (G2)": "Requirements and spec check (G2)",
+ "Сейчас в проекте": "Current stage",
+ "Секреты:": "Secrets:",
+ "Сервисов:": "Services:",
+ "Сетевые проблемы:": "Network issues:",
+ "Сеть:": "Network:",
+ "Синхронизация каждые 10 секунд": "Live · every 10 seconds",
+ "Следующая проверка": "Next check",
+ "Следующий шаг": "Next action",
+ "Слишком широкий": "Too broad",
+ "Снимок контекста": "Context snapshot",
+ "Снято": "Dropped",
+ "Состояние дизайна": "Design status",
+ "Состояние контекста": "Context health",
+ "Сохранённый снимок": "Saved snapshot",
+ "Специалист по данным/миграциям": "Data and migration specialist",
+ "Спецификация": "Specification",
+ "Средняя нагрузка": "Moderate load",
+ "Статические инструкции": "Static instructions",
+ "Строгость снижена": "Reduced rigor",
+ "Существующий проект": "Existing project",
+ "Текущая область": "Current area",
+ "Текущий контекст": "Current context",
+ "Текущий план": "Current plan",
+ "Тестирование": "Testing",
+ "Тесты": "Tests",
+ "Техническая проверка": "Technical verification",
+ "Токены по этапам": "Tokens by stage",
+ "Только нужные UI-правила для текущей задачи": "Interface rules needed for this task",
+ "Топология": "Topology",
+ "Точных данных нет": "No exact data",
+ "Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата.": "These are the outcomes you requested. Each is verified against the result.",
+ "Требует внимания": "Needs attention",
+ "Требуется обновление": "Update needed",
+ "Удалённый оператор": "Remote operator",
+ "Уже подтверждено": "Last verified result",
+ "Узкий контекст": "Narrow context",
+ "Устарело": "Out of date",
+ "Уточнения": "Clarifications",
+ "Учтено за запуск:": "Recorded for the run:",
+ "Файлов:": "Files:",
+ "Фреймворк:": "Framework:",
+ "Частично": "Partial",
+ "Частично проверено": "Partially verified",
+ "Что вы попросили сделать": "What you asked for",
+ "Экранов/состояний:": "Screens/states:",
+ "Этап ещё не указан": "No stage recorded yet",
+ "Этапы пройдены": "Stages complete",
+ "Ярус": "Tier",
+ "время неизвестно": "time unknown",
+ "данных недостаточно": "insufficient data",
+ "из": "of",
+ "источник не указан": "source unknown",
+ "мин": "min",
+ "млн": "M",
+ "не определён": "not specified",
+ "не создан": "not created",
+ "по реальному измерению": "measured data",
+ "по частичным данным": "partial data",
+ "пройдено": "passed",
+ "с": "s",
+ "токенов. Показаны этапы с замерами.": "tokens. Only measured stages are shown.",
+ "только по статическим данным": "static data only",
+ "тыс.": "K",
+ "ч": "h",
+ "В очереди": "Queued",
+ "Требуют внимания": "Needs attention",
+ "Ведение проекта": "Project delivery",
+ "Поиск причины ошибки": "Root cause analysis",
+ "Проектирование интерфейса": "Interface design",
+ "Передача результата": "Delivery and handoff",
+ "Разработка с тестами": "Test-driven development",
+ "Координация исполнителей": "Agent coordination",
+ "Планирование разработки": "Development planning",
+ "Проверка реализации": "Implementation review",
+ "Подготовка спецификации": "Specification writing",
+ "Проверка результата": "Result verification",
+ "Инструкции для агента": "Agent instructions",
+ "Пройдено этапов": "Stages complete",
+ "Этапы ещё не записаны": "No stages recorded yet",
+ "Статус": "Status",
+ "Источник состояния недоступен": "Live state is unavailable",
+ "Состояние обновлено": "State refreshed",
+ "Изменений нет": "Already up to date",
+ "Обновляем…": "Refreshing…",
+ "Подробности этапов": "Stage details"
+}</script>
 <script>
+let language="ru";
+const english=JSON.parse(document.getElementById("dashboard-en").textContent);
+function t(key){return language==="en"?(english[key]??key):key}
 let lastGood=window.MATRESHKA_RUN_STATE_SNAPSHOT||null;
 let projectionMode=lastGood?"SNAPSHOT":"NONE";
 const RU={
@@ -159,26 +455,26 @@ const RU={
  context:{NARROW:"Узкий контекст",DEGRADED:"Деградированный",CONTEXT_TOO_BROAD:"Слишком широкий",DESIGN_CONTEXT_TOO_BROAD:"Слишком широкий",NOT_APPLICABLE:"Не требуется"},
  role:{GENERAL_IMPLEMENTER:"Обычный разработчик",FRONTEND_IMPLEMENTER:"Frontend-разработчик",BACKEND_IMPLEMENTER:"Backend-разработчик",DATA_MIGRATION_IMPLEMENTER:"Специалист по данным/миграциям",UI_SPECIALIST:"UI-специалист",DESIGN_ENGINEER:"Дизайн-инженер",DESIGN_REVIEWER:"Дизайн-ревьюер",TEST_E2E_SPECIALIST:"E2E-специалист",DOCUMENTATION_MAINTAINER:"Документация",BROWSER_CHECKER:"Browser checker",REMOTE_OPERATOR:"Удалённый оператор",FILE_TRANSFER_OPERATOR:"Передача файлов"}
 };
+function field(record,key){return (language==="en"?record?.[key+"En"]:null)||record?.[key]}
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]))}
-function tr(map,v){return map?.[v]||String(v??"—")}
+function tr(map,v){return map?.[v]?t(map[v]):String(v??"—")}
 function statusClass(v){if(["PASS","COMPLETE","VERIFIED","APPROVED","CURRENT","FROZEN","DOCS_CURRENT","DOCS_NOT_REQUIRED","NARROW","DESIGN_CURRENT","DESIGN_NOT_APPLICABLE","FULL","CLEAN_FRESH_NATIVE","CLEAN_FRESH_EXTERNAL","OK","READY","NOT_NEEDED","KEEP"].includes(v))return"status-good";if(["FAILED","FAIL","BLOCKED","GAP","DOCS_BLOCKED","DOCS_CONFLICT","CONTEXT_TOO_BROAD","DESIGN_CONTEXT_TOO_BROAD","DESIGN_DRIFT","DESIGN_CONFLICT","DESIGN_BLOCKED","CHANGES_REQUIRED","REVIEW_BLOCKED","CRITICAL","ROLLBACK","STALE"].includes(v))return"status-bad";return"status-warn"}
 function statusLabel(v){return tr(RU.status,v)}
-function fmtInt(v){return Number.isFinite(Number(v))?new Intl.NumberFormat("ru-RU").format(Number(v)):"—"}
-function fmtTokens(v){const n=Number(v);if(!Number.isFinite(n))return"Недоступно";if(n>=1e6)return(n/1e6).toFixed(n>=1e7?1:2).replace(".",",")+" млн";if(n>=1e3)return(n/1e3).toFixed(n>=1e5?0:1).replace(".",",")+" тыс.";return fmtInt(n)}
-function fmtBytes(v){const n=Number(v);if(!Number.isFinite(n))return"Недоступно";if(n>=1048576)return(n/1048576).toFixed(1).replace(".",",")+" МБ";if(n>=1024)return(n/1024).toFixed(1).replace(".",",")+" КБ";return fmtInt(n)+" Б"}
-function fmtDuration(sec){const n=Math.max(0,Math.round(Number(sec)||0)),h=Math.floor(n/3600),m=Math.floor((n%3600)/60),s=n%60;if(h)return`${h} ч ${String(m).padStart(2,"0")} мин`;if(m)return`${m} мин ${String(s).padStart(2,"0")} с`;return`${s} с`}
+function fmtInt(v){return Number.isFinite(Number(v))?new Intl.NumberFormat(language).format(Number(v)):"—"}
+function fmtTokens(v){const n=Number(v);if(!Number.isFinite(n))return t("Недоступно");if(n>=1e6)return(n/1e6).toFixed(n>=1e7?1:2).replace(".",language==="en"?".":",")+" "+t("млн");if(n>=1e3)return(n/1e3).toFixed(n>=1e5?0:1).replace(".",language==="en"?".":",")+" "+t("тыс.");return fmtInt(n)}
+function fmtBytes(v){const n=Number(v);if(!Number.isFinite(n))return t("Недоступно");if(n>=1048576)return(n/1048576).toFixed(1).replace(".",language==="en"?".":",")+" "+t("МБ");if(n>=1024)return(n/1024).toFixed(1).replace(".",language==="en"?".":",")+" "+t("КБ");return fmtInt(n)+" "+t("Б")}
+function fmtDuration(sec){const n=Math.max(0,Math.round(Number(sec)||0)),h=Math.floor(n/3600),m=Math.floor((n%3600)/60),s=n%60;if(h)return`${h} ${t("ч")} ${String(m).padStart(2,"0")} ${t("мин")}`;if(m)return`${m} ${t("мин")} ${String(s).padStart(2,"0")} ${t("с")}`;return`${s} ${t("с")}`}
 function parseTime(v){const t=Date.parse(v||"");return Number.isFinite(t)?t:null}
-function totalElapsed(s){const t=s.timing||{};if(t.elapsedSeconds!=null&&Number.isFinite(Number(t.elapsedSeconds)))return Number(t.elapsedSeconds);const a=parseTime(t.startedAt),b=parseTime(t.finishedAt)||Date.now();return a?Math.max(0,(b-a)/1000):null}
-function stageWeight(v){if(["PASS","COMPLETE","VERIFIED","APPROVED"].includes(v))return 1;if(["PARTIAL","PARTIALLY_VERIFIED"].includes(v))return .5;if(["IN_PROGRESS","ACTIVE"].includes(v))return .25;return 0}
-function stageTitle(x){return x.title||names[x.id]||RU.stage[x.id]||x.id}
-function yes(v){return v?"Разрешено":"Нет"}
+function totalElapsed(s){const t=s.timing||{};if(t.elapsedSeconds!=null&&Number.isFinite(Number(t.elapsedSeconds)))return Number(t.elapsedSeconds);const a=parseTime(t.startedAt),b=parseTime(t.finishedAt)||(projectionMode==="LIVE"?Date.now():parseTime(s.updatedAt));return a&&b?Math.max(0,(b-a)/1000):null}
+function stageTitle(x){return field(x,"title")||t(names[x.id]||RU.stage[x.id]||x.id)}
+function yes(v){return v?t("Разрешено"):t("Нет")}
 function intelStatus(v){return tr(RU.status,v)}
 function designLabel(v){return tr(RU.design,v)}
 function displayTime(value){
  const stamp=Date.parse(value);
- return Number.isFinite(stamp)?new Intl.DateTimeFormat("ru-RU",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZoneName:"short"}).format(stamp):"время неизвестно";
+ return Number.isFinite(stamp)?new Intl.DateTimeFormat(language,{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit",timeZoneName:"short"}).format(stamp):t("время неизвестно");
 }
-function projectionNote(s){const integrity=s.stateIntegrity||{};if(projectionMode==="LIVE")return integrity.status==="PARTIAL"?`State sync: частично · замечаний ${fmtInt(integrity.findingsCount||0)}`:"";if(projectionMode==="SNAPSHOT")return`Сохранённый снимок · без автообновления`;return""}
+function projectionNote(){return projectionMode==="LIVE"?t("Синхронизация каждые 10 секунд"):t("Сохранённый снимок")}
 const names={source:"Задача",g1:"Уточнения",spec:"Описание",g2:"Сверка",plan:"План",g3:"План",implementation:"Разработка",review:"Ревью",technical:"Тестирование",g4:"Приёмка",finish:"Передача"};
 function routeStages(s){
  const byId=new Map((s.stages||[]).map(row=>[row.id,row]));
@@ -186,111 +482,210 @@ function routeStages(s){
  return [...ids].map(id=>byId.get(id)||{id,status:"PENDING"});
 }
 function phase(status){
- if(["PASS","VERIFIED","APPROVED","COMPLETE"].includes(status))return ["done","Готово"];
- if(["ACTIVE","IN_PROGRESS"].includes(status))return ["doing","В работе"];
+ if(["PASS","VERIFIED","APPROVED","COMPLETE"].includes(status))return ["done",t("Готово")];
+ if(["ACTIVE","IN_PROGRESS"].includes(status))return ["doing",t("В работе")];
  if(["SKIPPED","NOT_APPLICABLE"].includes(status))return ["skipped",statusLabel(status)];
- if(["PARTIAL","PARTIALLY_VERIFIED"].includes(status))return ["some","Частично"];
+ if(["PARTIAL","PARTIALLY_VERIFIED"].includes(status))return ["some",t("Частично")];
  if(["FAILED","FAIL","BLOCKED","HANDOFF_REQUIRED"].includes(status))return ["stopped",statusLabel(status)];
- return ["ahead",status==="NOT_RUN"?"Не запускалось":"Впереди"];
+ return ["ahead",status==="NOT_RUN"?t("Не запускалось"):t("Впереди")];
 }
 function journey(s){
- const rows=routeStages(s),done=rows.filter(x=>phase(x.status)[0]==="done").length;
- const relevant=rows.filter(x=>phase(x.status)[0]!=="skipped").length;
+ const rows=routeStages(s);
+ const done=rows.filter(x=>phase(x.status)[0]==="done").length;
+ const total=rows.filter(x=>phase(x.status)[0]!=="skipped").length;
  const active=rows.filter(x=>phase(x.status)[0]==="doing");
  const blocked=rows.filter(x=>phase(x.status)[0]==="stopped");
  const current=active.length?active:blocked;
- const title=current.length?current.map(stageTitle).join(" · "):!relevant||!s.stages?.length?"Этап ещё не указан":done===relevant?"Этапы пройдены":"Ожидаем следующий этап";
- const steps=rows.map(x=>{const [type,label]=phase(x.status);return '<li'+(type==="doing"?' aria-current="step"':'')+'><i class="track '+type+'" aria-hidden="true"></i><strong>'+esc(names[x.id]||stageTitle(x))+'</strong><small>'+esc(label)+'</small></li>'}).join("");
- const bars=rows.map(x=>'<i class="track '+phase(x.status)[0]+'"></i>').join("");
- return '<section class="journey" id="overview"><div class="journey-head"><div><div class="eyebrow">Сейчас в проекте</div><h2>'+esc(title)+'</h2></div><div><div class="progress-num">'+(relevant?Math.round(100*done/relevant)+"%":"—")+'</div><div class="metric-note">Общий прогресс · '+done+' из '+relevant+'</div></div></div><div class="rail" aria-hidden="true">'+bars+'</div><ol class="route" aria-label="Этапы проекта">'+steps+'</ol></section>';
+ const title=current.length?current.map(stageTitle).join(" · "):!total||!s.stages?.length?t("Этап ещё не указан"):done===total?t("Этапы пройдены"):t("Ожидаем следующий этап");
+ const pct=total?Math.round(100*done/total):null;
+ const steps=rows.map(row=>{
+   const [type,label]=phase(row.status);
+   const start=parseTime(row.startedAt),end=parseTime(row.finishedAt);
+   const seconds=Number.isFinite(row.durationSeconds)?row.durationSeconds:
+     start!==null&&end!==null&&end>=start?(end-start)/1000:null;
+   const duration=seconds===null?"":" · "+fmtDuration(seconds);
+   return '<li class="'+type+'"'+(type==="doing"?' aria-current="step"':'')+'><i class="node" aria-hidden="true"></i><strong>'+esc(stageTitle(row))+'</strong><small>'+esc(label+duration)+'</small></li>';
+ }).join("");
+ const question=field(s.waitingForUser,"question");
+ const clarification=s.clarifications;
+ const questions=clarification?.total>0 && (question || current.some(x=>["source","g1"].includes(x.id)))?
+   '<div class="question-progress"><span>'+t("Уточнения")+' · '+clarification.answered+' '+t("из")+' '+clarification.total+'</span><progress value="'+Number(clarification.answered)+'" max="'+Number(clarification.total)+'"></progress></div>':"";
+ return `<div class="console" id="overview"><section class="instrument">
+   <div class="instrument-top"><div class="dial" style="--angle:${(pct||0)*3.6}deg"><div class="progress-num">${pct==null?"—":pct+"%"}</div></div>
+   <div><div class="eyebrow">${t("Сейчас в проекте")}</div><h2>${esc(title)}</h2><div class="metric-note">${t("Общий прогресс")} · ${done} ${t("из")} ${total}</div></div></div>
+   <div class="action-line${question?" awaiting":""}"><div class="metric-label">${question?t("Нужен ваш ответ"):t("Следующий шаг")}</div><p class="next">${esc(question||field(s,"nextAction")||t("Пока не определён"))}</p></div>
+   <div class="checkline"><div class="metric-label">${t("Уже подтверждено")}</div><p class="checkpoint">${esc(field(s,"lastVerifiedCheckpoint")||t("Первый результат появится после проверки."))}</p></div>
+   ${questions}</section><section id="stages" class="itinerary"><h2>${t("Маршрут проекта")}</h2><ol class="route">${steps}</ol></section></div>`;
 }
+function taskBoard(tasks){
+ if(!tasks.length)return '<p class="card">'+t("Задачи появятся после согласования плана.")+'</p>';
+ const groups=new Map();
+ for(const task of tasks){
+   const kind=phase(task.status)[0],key=["doing","some"].includes(kind)?"active":kind;
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(task);
+ }
+ const lanes=[["active","В работе"],["stopped","Требуют внимания"],["ahead","В очереди"],["done","Готово"],["skipped","Пропущено"]];
+ return '<div class="task-board">'+lanes.filter(([key])=>groups.has(key)).map(([key,label])=>{
+  const items=groups.get(key);
+  const cards=items.map(task=>{
+    const meta=[task.area,task.specialist?tr(RU.role,task.specialist):null,task.designIdentity,Number.isFinite(task.durationSeconds)?fmtDuration(task.durationSeconds):null].filter(Boolean);
+    return '<div class="work-item"><span class="task-id">'+esc(task.id)+'</span><strong>'+esc(field(task,"title"))+'</strong><p>'+esc([statusLabel(task.status),...meta].join(" · "))+'</p></div>';
+  }).join("");
+  return '<section class="board-lane"><h3>'+t(label)+'<small>'+items.length+'</small></h3>'+cards+'</section>';
+ }).join("")+'</div>';
+}
+
 function meter(percent){return '<div class="meter" aria-hidden="true"><i style="width:'+Math.max(0,Math.min(100,Number(percent)||0))+'%"></i></div>'}
 function metric(label,value,note,bar){
  return '<section class="card"><div class="metric-label">'+esc(label)+'</div><div class="metric-value compact">'+esc(value)+'</div>'+(bar==null?"":meter(bar))+'<div class="metric-note">'+esc(note)+'</div></section>';
 }
 function activityPanels(s){
  const rows=s.stageActivity||[],ordered=routeStages(s),usage=s.usage||{};
- const labels=new Map(ordered.map(x=>[x.id,x.title||names[x.id]||x.id]));
+ const labels=new Map(ordered.map(x=>[x.id,field(x,"title")||t(names[x.id]||x.id)]));
  const byStage=new Map(rows.map(x=>[x.stageId,x]));
  const sorted=[...new Set([...labels.keys(),...byStage.keys()])].map(id=>byStage.get(id)).filter(Boolean);
  const measured=sorted.filter(x=>Number.isSafeInteger(x.observedTokens)&&x.observedTokens>=0);
  const max=Math.max(1,...measured.map(x=>x.observedTokens)),sum=measured.reduce((a,x)=>a+x.observedTokens,0);
  const tokens=measured.map(x=>'<div class="chart-row"><span>'+esc(labels.get(x.stageId)||x.stageId)+'</span><b>'+fmtInt(x.observedTokens)+'</b>'+meter(100*x.observedTokens/max)+'</div>').join("");
- const total=usage.status==="EXACT"&&Number.isSafeInteger(usage.totalTokens)?'Всего за запуск: '+fmtInt(usage.totalTokens)+'. ':usage.status==="PARTIAL"&&Number.isSafeInteger(usage.observedTokens)?'Учтено за запуск: '+fmtInt(usage.observedTokens)+'. ':'';
+ const total=usage.status==="EXACT"&&Number.isSafeInteger(usage.totalTokens)?(t("Всего за запуск:")+" ")+fmtInt(usage.totalTokens)+'. ':usage.status==="PARTIAL"&&Number.isSafeInteger(usage.observedTokens)?(t("Учтено за запуск:")+" ")+fmtInt(usage.observedTokens)+'. ':'';
  const skills=new Map();
- for(const x of sorted)for(const item of x.skills||[]){if(!skills.has(item.name))skills.set(item.name,{title:item.title||item.name,stages:[]});skills.get(item.name).stages.push((labels.get(x.stageId)||x.stageId)+(item.uses>1?' × '+fmtInt(item.uses):''))}
- const list=[...skills].map(([name,item])=>'<div class="skill-item"><b>'+esc(item.title)+'</b><span class="metric-note">'+esc(item.stages.join(" · ")+(item.title!==name?" · "+name:""))+'</span></div>').join("");
- return '<div class="activity-grid" id="activity"><section class="card"><h2>Токены по этапам</h2><p class="metric-note">'+esc(total+(measured.length?'По этапам учтено '+fmtInt(sum)+' токенов. Показаны этапы с замерами.':'Расход по этапам пока не измерен.'))+'</p>'+tokens+'</section><section class="card"><h2>Задействованные навыки</h2>'+(list||'<p class="metric-note">Пока нет записанных вызовов навыков.</p>')+'</section></div>';
+ for(const x of sorted)for(const item of x.skills||[]){if(!skills.has(item.name))skills.set(item.name,{title:item.title?t(item.title):item.name,stages:[]});skills.get(item.name).stages.push((labels.get(x.stageId)||x.stageId)+(item.uses>1?' × '+fmtInt(item.uses):''))}
+ const list=[...skills].map(([name,item])=>'<div class="skill-item"><b>'+esc(field(item,"title"))+'</b><span class="metric-note">'+esc(item.stages.join(" · ")+(item.title!==name?" · "+name:""))+'</span></div>').join("");
+ return ("<div class=\"activity-grid\" id=\"activity\"><section class=\"card\"><h2>"+t("Токены по этапам")+"</h2><p class=\"metric-note\">")+esc(total+(measured.length?(t("По этапам учтено")+" ")+fmtInt(sum)+(" "+t("токенов. Показаны этапы с замерами.")):t("Расход по этапам пока не измерен.")))+'</p>'+tokens+("</section><section class=\"card\"><h2>"+t("Задействованные навыки")+"</h2>")+(list||("<p class=\"metric-note\">"+t("Пока нет записанных вызовов навыков.")+"</p>"))+'</section></div>';
 }
 
 function render(s){
- lastGood=s;
  const r=s.requirements||{},sec=s.security||{},auth=s.authority||{},tests=s.tests||{},usage=s.usage||{},timing=s.timing||{},browser=s.browser||{},intel=s.intelligence||{},design=s.design||{},contextOpt=s.contextOptimizer||{},deliveryStatus=s.deliveryStatus||"PENDING",runRigor=s.runRigor||"PENDING",g2EvidenceClass=s.g2EvidenceClass||"PENDING",rigorDegradations=s.rigorDegradations||[];
- const stages=s.stages||[],tasks=s.tasks||[];
+ const tasks=s.tasks||[];
  const coverage=r.total?Math.round((r.verified||0)/r.total*100):0,elapsed=totalElapsed(s);
- const stageRows=stages.map(x=>`<div class="row"><div class="row-title">${esc(stageTitle(x))}</div><div class="row-right">${x.durationSeconds!=null&&Number.isFinite(Number(x.durationSeconds))?`<span class="duration">${esc(fmtDuration(x.durationSeconds))}</span>`:""}<span class="pill ${statusClass(x.status)}">${esc(statusLabel(x.status))}</span></div></div>`).join("");
- const taskRows=tasks.map(x=>`<div class="row"><div><div class="row-title"><b>${esc(x.id)}</b> ${esc(x.title||"")}</div>${x.area?`<div class="row-sub">${esc(x.area)}${x.specialist?` · ${esc(tr(RU.role,x.specialist))}`:""}</div>`:""}${x.designIdentity?`<div class="row-sub">Design: ${esc(x.designIdentity)}</div>`:""}${x.durationSeconds!=null&&Number.isFinite(Number(x.durationSeconds))?`<div class="row-sub">${esc(fmtDuration(x.durationSeconds))}</div>`:""}</div><span class="pill ${statusClass(x.status)}">${esc(statusLabel(x.status))}</span></div>`).join("");
- const areas=(intel.affectedAreas||[]).map(x=>`<span class="chip">${esc(x)}</span>`).join("")||'<span class="muted">Не определены</span>';
+ const areas=(intel.affectedAreas||[]).map(x=>`<span class="chip">${esc(x)}</span>`).join("")||("<span class=\"muted\">"+t("Не определены")+"</span>");
  const docsStatus=intel.docsStatus||"PENDING",contextStatus=intel.contextGuarantee||"NOT_APPLICABLE";
- const intelligenceBlock=`<div class="section-title">Карта проекта</div><div class="card"><div class="intel-grid"><div class="intel-item"><div class="metric-label">Топология</div><div class="intel-value">${esc(intelStatus(intel.topologyStatus||"NOT_APPLICABLE"))}</div><div class="intel-note">Областей: ${fmtInt(intel.areaCount||0)}</div></div><div class="intel-item"><div class="metric-label">Текущая область</div><div class="intel-value">${esc(intel.currentArea||"—")}</div><div class="intel-note">Затронутые области ниже</div></div><div class="intel-item"><div class="metric-label">Интерфейсы</div><div class="intel-value">${fmtInt(intel.interfacesFrozen||0)} / ${fmtInt(intel.interfacesTotal||0)}</div><div class="intel-note">${esc(intelStatus(intel.interfaceStatus||"NOT_APPLICABLE"))}</div></div><div class="intel-item"><div class="metric-label">Runtime</div><div class="intel-value">${esc(intelStatus(intel.runtimeStatus||"NOT_APPLICABLE"))}</div><div class="intel-note">Сервисов: ${fmtInt(intel.runtimeServices||0)}</div></div><div class="intel-item"><div class="metric-label">Документация</div><div class="intel-value"><span class="pill ${statusClass(docsStatus)}">${esc(tr(RU.docs,docsStatus))}</span></div><div class="intel-note">Проверяется после верификации поведения</div></div><div class="intel-item"><div class="metric-label">Контекст / специалист</div><div class="intel-value"><span class="pill ${statusClass(contextStatus)}">${esc(tr(RU.context,contextStatus))}</span></div><div class="intel-note">${esc(tr(RU.role,intel.specialist)||"Без специализации")}</div></div></div><hr><div class="metric-label">Затронутые области</div><div class="area-chips">${areas}</div></div>`;
+ const intelligenceBlock=`<div class="section-title">${t("Карта проекта")}</div><div class="card"><div class="intel-grid"><div class="intel-item"><div class="metric-label">${t("Топология")}</div><div class="intel-value">${esc(intelStatus(intel.topologyStatus||"NOT_APPLICABLE"))}</div><div class="intel-note">${t("Областей:")+" "}${fmtInt(intel.areaCount||0)}</div></div><div class="intel-item"><div class="metric-label">${t("Текущая область")}</div><div class="intel-value">${esc(intel.currentArea||"—")}</div><div class="intel-note">${t("Затронутые области ниже")}</div></div><div class="intel-item"><div class="metric-label">${t("Интерфейсы")}</div><div class="intel-value">${fmtInt(intel.interfacesFrozen||0)} / ${fmtInt(intel.interfacesTotal||0)}</div><div class="intel-note">${esc(intelStatus(intel.interfaceStatus||"NOT_APPLICABLE"))}</div></div><div class="intel-item"><div class="metric-label">Runtime</div><div class="intel-value">${esc(intelStatus(intel.runtimeStatus||"NOT_APPLICABLE"))}</div><div class="intel-note">${t("Сервисов:")+" "}${fmtInt(intel.runtimeServices||0)}</div></div><div class="intel-item"><div class="metric-label">${t("Документация")}</div><div class="intel-value"><span class="pill ${statusClass(docsStatus)}">${esc(tr(RU.docs,docsStatus))}</span></div><div class="intel-note">${t("Проверяется после верификации поведения")}</div></div><div class="intel-item"><div class="metric-label">${t("Контекст / специалист")}</div><div class="intel-value"><span class="pill ${statusClass(contextStatus)}">${esc(tr(RU.context,contextStatus))}</span></div><div class="intel-note">${esc(tr(RU.role,intel.specialist)||t("Без специализации"))}</div></div></div><hr><div class="metric-label">${t("Затронутые области")}</div><div class="area-chips">${areas}</div></div>`;
  const optRuntime=contextOpt.runtimeMeasurement||{},optStatic=contextOpt.staticContext||{},optMap=contextOpt.projectMap||{},optLedger=contextOpt.ledger||{},optTrigger=contextOpt.trigger||{};
- const optRuntimeValue=optRuntime.status==="AVAILABLE"&&optRuntime.unit==="tokens"?fmtTokens(optRuntime.value):"Не измерен";
- const optBasisLabel=contextOpt.healthBasis==="MEASURED"?"по реальному измерению":contextOpt.healthBasis==="PARTIAL"?"по частичным данным":contextOpt.healthBasis==="STATIC_ONLY"?"только по статическим данным":"данных недостаточно";
- const optSourceLabel=optRuntime.source==="native:codex"?"Codex":optRuntime.source==="native:claude"?"Claude Code":optRuntime.source==="native:antigravity"?"Antigravity":optRuntime.source||"источник не указан";
+ const optRuntimeValue=optRuntime.status==="AVAILABLE"&&optRuntime.unit==="tokens"?fmtTokens(optRuntime.value):t("Не измерен");
+ const optBasisLabel=contextOpt.healthBasis==="MEASURED"?t("по реальному измерению"):contextOpt.healthBasis==="PARTIAL"?t("по частичным данным"):contextOpt.healthBasis==="STATIC_ONLY"?t("только по статическим данным"):t("данных недостаточно");
+ const optSourceLabel=optRuntime.source==="native:codex"?"Codex":optRuntime.source==="native:claude"?"Claude Code":optRuntime.source==="native:antigravity"?"Antigravity":optRuntime.source||t("источник не указан");
  const optRecommendations=(contextOpt.recommendations||[]).slice(0,3).map(x=>`<div class="row-sub">• ${esc(x)}</div>`).join("");
- const contextOptimizerBlock=contextOpt.status&&contextOpt.status!=="UNAVAILABLE"?`<div id="context-optimization" class="section-title">Контекст</div><div class="card"><div class="intel-grid"><div class="intel-item"><div class="metric-label">Состояние контекста</div><div class="intel-value"><span class="pill ${statusClass(contextOpt.health||"UNKNOWN")}">${esc(contextOpt.health==="OK"?"Норма":contextOpt.health==="WARNING"?"Требует внимания":contextOpt.health==="CRITICAL"?"Критично":"Неизвестно")}</span></div><div class="intel-note">Основание: ${esc(optBasisLabel)}</div></div><div class="intel-item"><div class="metric-label">Текущий контекст</div><div class="intel-value">${esc(optRuntimeValue)}</div><div class="intel-note">${esc(optRuntime.status==="AVAILABLE"?"Измерено":"Точных данных нет")} · ${esc(optSourceLabel)}</div></div><div class="intel-item"><div class="metric-label">Статические инструкции</div><div class="intel-value">${esc(fmtBytes(optStatic.value))}</div><div class="intel-note">Файлов: ${fmtInt(optStatic.fileCount||0)} · байты, не токены</div></div><div class="intel-item"><div class="metric-label">Карта проекта</div><div class="intel-value"><span class="pill ${statusClass(optMap.pressure==="HIGH"?"CRITICAL":optMap.pressure==="MEDIUM"?"WARNING":"OK")}">${esc(optMap.pressure==="HIGH"?"Высокая нагрузка":optMap.pressure==="MEDIUM"?"Средняя нагрузка":optMap.pressure==="LOW"?"Низкая нагрузка":"Неизвестно")}</span></div><div class="intel-note">Файлов: ${fmtInt(optMap.files||0)} · областей: ${fmtInt(optMap.areas||0)}${optMap.reason?` · ${esc(optMap.reason)}`:""}</div></div><div class="intel-item"><div class="metric-label">Ожидает проверки</div><div class="intel-value">${fmtInt(optLedger.pendingVerification||0)}</div><div class="intel-note">Рекомендован откат: ${fmtInt(optLedger.rollbackRecommended||0)}</div></div><div class="intel-item"><div class="metric-label">Причина проверки</div><div class="intel-value">${esc(optTrigger.automatic?"Автопроверка":"Ручная проверка")}</div><div class="intel-note">${esc(optTrigger.reason||"Причина не указана")}</div></div><div class="intel-item"><div class="metric-label">Следующая проверка</div><div class="intel-value">${esc(optTrigger.nextCheck||"При новом подтверждённом сигнале")}</div><div class="intel-note">Полный аудит не запускается на каждом сообщении</div></div><div class="intel-item"><div class="metric-label">Снимок контекста</div><div class="intel-value">${esc(contextOpt.snapshotId||"Нет снимка")}</div><div class="intel-note">${esc(contextOpt.capturedAt||"Время не зафиксировано")}</div></div><div class="intel-item"><div class="metric-label">Изменения</div><div class="intel-value"><span class="pill ${contextOpt.approvalRequired?"status-warn":"status-good"}">${contextOpt.approvalRequired?"Нужно подтверждение":"Подтверждение не требуется"}</span></div><div class="intel-note">Дашборд ничего не меняет сам</div></div></div>${optRecommendations?`<hr><div class="metric-label">Рекомендации</div>${optRecommendations}`:""}</div>`:"";
+ const contextOptimizerBlock=contextOpt.status&&contextOpt.status!=="UNAVAILABLE"?`<div id="context-optimization" class="section-title">${t("Контекст")}</div><div class="card"><div class="intel-grid"><div class="intel-item"><div class="metric-label">${t("Состояние контекста")}</div><div class="intel-value"><span class="pill ${statusClass(contextOpt.health||"UNKNOWN")}">${esc(contextOpt.health==="OK"?t("Норма"):contextOpt.health==="WARNING"?t("Требует внимания"):contextOpt.health==="CRITICAL"?t("Критично"):t("Неизвестно"))}</span></div><div class="intel-note">${t("Основание:")+" "}${esc(optBasisLabel)}</div></div><div class="intel-item"><div class="metric-label">${t("Текущий контекст")}</div><div class="intel-value">${esc(optRuntimeValue)}</div><div class="intel-note">${esc(optRuntime.status==="AVAILABLE"?t("Измерено"):t("Точных данных нет"))} · ${esc(optSourceLabel)}</div></div><div class="intel-item"><div class="metric-label">${t("Статические инструкции")}</div><div class="intel-value">${esc(fmtBytes(optStatic.value))}</div><div class="intel-note">${t("Файлов:")+" "}${fmtInt(optStatic.fileCount||0)}${" "+t("· байты, не токены")}</div></div><div class="intel-item"><div class="metric-label">${t("Карта проекта")}</div><div class="intel-value"><span class="pill ${statusClass(optMap.pressure==="HIGH"?"CRITICAL":optMap.pressure==="MEDIUM"?"WARNING":"OK")}">${esc(optMap.pressure==="HIGH"?t("Высокая нагрузка"):optMap.pressure==="MEDIUM"?t("Средняя нагрузка"):optMap.pressure==="LOW"?t("Низкая нагрузка"):t("Неизвестно"))}</span></div><div class="intel-note">${t("Файлов:")+" "}${fmtInt(optMap.files||0)}${" "+t("· областей:")+" "}${fmtInt(optMap.areas||0)}${optMap.reason?` · ${esc(optMap.reason)}`:""}</div></div><div class="intel-item"><div class="metric-label">${t("Ожидает проверки")}</div><div class="intel-value">${fmtInt(optLedger.pendingVerification||0)}</div><div class="intel-note">${t("Рекомендован откат:")+" "}${fmtInt(optLedger.rollbackRecommended||0)}</div></div><div class="intel-item"><div class="metric-label">${t("Причина проверки")}</div><div class="intel-value">${esc(optTrigger.automatic?t("Автопроверка"):t("Ручная проверка"))}</div><div class="intel-note">${esc(optTrigger.reason||t("Причина не указана"))}</div></div><div class="intel-item"><div class="metric-label">${t("Следующая проверка")}</div><div class="intel-value">${esc(optTrigger.nextCheck||t("При новом подтверждённом сигнале"))}</div><div class="intel-note">${t("Полный аудит не запускается на каждом сообщении")}</div></div><div class="intel-item"><div class="metric-label">${t("Снимок контекста")}</div><div class="intel-value">${esc(contextOpt.snapshotId||t("Нет снимка"))}</div><div class="intel-note">${esc(contextOpt.capturedAt||t("Время не зафиксировано"))}</div></div><div class="intel-item"><div class="metric-label">${t("Изменения")}</div><div class="intel-value"><span class="pill ${contextOpt.approvalRequired?"status-warn":"status-good"}">${contextOpt.approvalRequired?t("Нужно подтверждение"):t("Подтверждение не требуется")}</span></div><div class="intel-note">${t("Дашборд ничего не меняет сам")}</div></div></div>${optRecommendations?`<hr><div class="metric-label">${t("Рекомендации")}</div>${optRecommendations}`:""}</div>`:"";
  const designStatus=design.status||"DESIGN_NOT_APPLICABLE",designDrift=design.driftStatus||designStatus,designContext=design.contextGuarantee||"NOT_APPLICABLE";
- const designBlock=design.relevant||designStatus!=="DESIGN_NOT_APPLICABLE"?`<div class="section-title">Дизайн и UX</div><div class="card"><div class="intel-grid"><div class="intel-item"><div class="metric-label">Состояние дизайна</div><div class="intel-value"><span class="pill ${statusClass(designStatus)}">${esc(designLabel(designStatus))}</span></div><div class="intel-note">DESIGN.md: ${esc(design.contractPath||"не создан")}</div></div><div class="intel-item"><div class="metric-label">Design identity</div><div class="intel-value">${esc(design.identity||"—")}</div><div class="intel-note">Замороженная версия правил для UI-задач</div></div><div class="intel-item"><div class="metric-label">Направление</div><div class="intel-value">${esc(design.direction||"Не выбрано")}</div><div class="intel-note">Прототипы: ${esc(statusLabel(design.prototypeStatus||"NOT_APPLICABLE"))}</div></div><div class="intel-item"><div class="metric-label">Design context</div><div class="intel-value"><span class="pill ${statusClass(designContext)}">${esc(tr(RU.context,designContext))}</span></div><div class="intel-note">Только нужные UI-правила для текущей задачи</div></div><div class="intel-item"><div class="metric-label">Дизайн-ревью</div><div class="intel-value"><span class="pill ${statusClass(design.reviewStatus||"PENDING")}">${esc(statusLabel(design.reviewStatus||"PENDING"))}</span></div><div class="intel-note">UX, консистентность, accessibility, motion</div></div><div class="intel-item"><div class="metric-label">Визуальная проверка</div><div class="intel-value"><span class="pill ${statusClass(design.visualStatus||"PENDING")}">${esc(statusLabel(design.visualStatus||"PENDING"))}</span></div><div class="intel-note">Экранов/состояний: ${fmtInt(design.screensChecked||0)} · evidence: ${fmtInt(design.evidenceCount||0)}</div></div></div><hr><div class="row"><div><div class="row-title">Design Drift Gate</div><div class="row-sub">Несогласованность экранов блокирует чистое завершение</div></div><span class="pill ${statusClass(designDrift)}">${esc(designLabel(designDrift))}</span></div>${design.blockedReason?`<div class="metric-note">Блокер: ${esc(design.blockedReason)}</div>`:""}</div>`:"";
- const browserBlock=browser.relevant?`<hr><div class="metric-label">Браузерная проверка</div><div class="browser-grid"><div>Фреймворк: <b>${esc(browser.framework||"не определён")}</b></div><div>Режим: <b>${esc(browser.mode||"—")}</b></div><div>E2E: <b>${esc(statusLabel(browser.e2eStatus||"PENDING"))}</b></div><div>Browser G4: <b>${esc(statusLabel(browser.g4Status||"PENDING"))}</b></div><div>Ошибки консоли: <b>${fmtInt(browser.consoleFindings||0)}</b></div><div>Сетевые проблемы: <b>${fmtInt(browser.networkFindings||0)}</b></div></div>${browser.blockedReason?`<div class="metric-note">Блокер: ${esc(browser.blockedReason)}</div>`:""}`:"";
+ const designBlock=design.relevant||designStatus!=="DESIGN_NOT_APPLICABLE"?`<div class="section-title">${t("Дизайн и UX")}</div><div class="card"><div class="intel-grid"><div class="intel-item"><div class="metric-label">${t("Состояние дизайна")}</div><div class="intel-value"><span class="pill ${statusClass(designStatus)}">${esc(designLabel(designStatus))}</span></div><div class="intel-note">DESIGN.md: ${esc(design.contractPath||t("не создан"))}</div></div><div class="intel-item"><div class="metric-label">Design identity</div><div class="intel-value">${esc(design.identity||"—")}</div><div class="intel-note">${t("Замороженная версия правил для UI-задач")}</div></div><div class="intel-item"><div class="metric-label">${t("Направление")}</div><div class="intel-value">${esc(design.direction||t("Не выбрано"))}</div><div class="intel-note">${t("Прототипы:")+" "}${esc(statusLabel(design.prototypeStatus||"NOT_APPLICABLE"))}</div></div><div class="intel-item"><div class="metric-label">Design context</div><div class="intel-value"><span class="pill ${statusClass(designContext)}">${esc(tr(RU.context,designContext))}</span></div><div class="intel-note">${t("Только нужные UI-правила для текущей задачи")}</div></div><div class="intel-item"><div class="metric-label">${t("Дизайн-ревью")}</div><div class="intel-value"><span class="pill ${statusClass(design.reviewStatus||"PENDING")}">${esc(statusLabel(design.reviewStatus||"PENDING"))}</span></div><div class="intel-note">${t("UX, консистентность, accessibility, motion")}</div></div><div class="intel-item"><div class="metric-label">${t("Визуальная проверка")}</div><div class="intel-value"><span class="pill ${statusClass(design.visualStatus||"PENDING")}">${esc(statusLabel(design.visualStatus||"PENDING"))}</span></div><div class="intel-note">${t("Экранов/состояний:")+" "}${fmtInt(design.screensChecked||0)} · evidence: ${fmtInt(design.evidenceCount||0)}</div></div></div><hr><div class="row"><div><div class="row-title">Design Drift Gate</div><div class="row-sub">${t("Несогласованность экранов блокирует чистое завершение")}</div></div><span class="pill ${statusClass(designDrift)}">${esc(designLabel(designDrift))}</span></div>${design.blockedReason?`<div class="metric-note">${t("Блокер:")+" "}${esc(design.blockedReason)}</div>`:""}</div>`:"";
+ const browserBlock=browser.relevant?`<hr><div class="metric-label">${t("Браузерная проверка")}</div><div class="browser-grid"><div>${t("Фреймворк:")+" "}<b>${esc(browser.framework||t("не определён"))}</b></div><div>${t("Режим:")+" "}<b>${esc(browser.mode||"—")}</b></div><div>E2E: <b>${esc(statusLabel(browser.e2eStatus||"PENDING"))}</b></div><div>Browser G4: <b>${esc(statusLabel(browser.g4Status||"PENDING"))}</b></div><div>${t("Ошибки консоли:")+" "}<b>${fmtInt(browser.consoleFindings||0)}</b></div><div>${t("Сетевые проблемы:")+" "}<b>${fmtInt(browser.networkFindings||0)}</b></div></div>${browser.blockedReason?`<div class="metric-note">${t("Блокер:")+" "}${esc(browser.blockedReason)}</div>`:""}`:"";
  const contextLink=document.getElementById("context-link");
  if(contextLink)contextLink.hidden=!contextOptimizerBlock;
  const pnote=projectionNote(s);
- const question=s.waitingForUser?.question;
- document.title=question?"Нужен ваш ответ · Matreshka":(s.title||"Прогресс проекта")+" · Matreshka";
- const detailsOpen=document.getElementById("engineering")?.open;
- const focused=document.activeElement?.id;
+ const question=field(s.waitingForUser,"question");
+ document.title=question?t("Нужен ваш ответ · Matreshka"):(field(s,"title")||t("Прогресс проекта"))+" · Matreshka";
+
  document.getElementById("app").innerHTML=`
   <div class="header">
-    <div class="badges"><span class="badge">${esc(tr(RU.scenario,s.scenario))}</span><span class="badge">${esc(tr(RU.mode,s.mode))}</span><span class="badge">${esc(tr(RU.profile,s.profile))}</span>${s.complexityTier?`<span class="badge">Ярус ${esc(s.complexityTier)}</span>`:""}</div>
-    <h1>${esc(s.title||"Проект")}</h1>
-    <div class="metadata"><span class="runid">${esc(s.runId||"")}</span><span class="updated">Обновлено · ${esc(displayTime(s.updatedAt))}</span>${pnote?`<span class="projection-note">${esc(pnote)}</span>`:""}</div>
+    <div class="badges"><span class="badge">${esc(tr(RU.scenario,s.scenario))}</span><span class="badge">${esc(tr(RU.mode,s.mode))}</span><span class="badge">${esc(tr(RU.profile,s.profile))}</span>${s.complexityTier?`<span class="badge">${t("Ярус")+" "}${esc(s.complexityTier)}</span>`:""}</div>
+    <h1>${esc(field(s,"title")||t("Проект"))}</h1>
+    <div class="metadata"><span class="updated">${t("Обновлено ·")+" "}${esc(displayTime(s.updatedAt))}</span><span class="projection-note">${esc(pnote)}</span><span id="refresh-feedback" role="status"></span>${s.skillUpdate?.status==="AVAILABLE"?`<a href="https://github.com/GeneralAi360/matreshka-agent/commits/main/">${t("Доступно обновление навыка")}</a>`:""}</div>
   </div>
   ${journey(s)}
-  <div class="summary-strip"><section class="card next-card${question?" awaiting":""}"><div class="metric-label">${question?"Нужен ваш ответ":"Следующий шаг"}</div><div class="next">${esc(question||s.nextAction||"Пока не определён")}</div></section>
-  <section class="card"><div class="metric-label">Уже подтверждено</div><p class="checkpoint">${esc(s.lastVerifiedCheckpoint||"Первый результат появится после проверки.")}</p></section></div>
   <div class="dash-cards">
-    ${metric("Подтверждённые требования",r.total>0?fmtInt(r.verified||0)+" из "+fmtInt(r.total)+" · "+coverage+"%":"Ещё не записаны","Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата.",r.total>0?coverage:null)}
-    ${metric("Проверки безопасности",sec.required>0?fmtInt(sec.proved||0)+" из "+fmtInt(sec.required):sec.status==="NOT_APPLICABLE"?"Не требуются":"Ещё не назначены",sec.required>0?"Пройдены проверки, для которых сохранён результат. Заблокировано: "+fmtInt(sec.blocked||0)+".":"Здесь появятся проверки, например доступ к личным данным или хранение ключей.",sec.required>0?100*(sec.proved||0)/sec.required:null)}
-    ${metric("Задачи разработки",tasks.length?tasks.filter(x=>phase(x.status)[0]==="done").length+" из "+tasks.length:"План составляется",tasks.length?"Завершённые задачи из текущего плана.":"После согласования плана здесь появятся задачи.",tasks.length?100*tasks.filter(x=>phase(x.status)[0]==="done").length/tasks.length:null)}
+    ${metric(t("Подтверждённые требования"),r.total>0?fmtInt(r.verified||0)+(" "+t("из")+" ")+fmtInt(r.total)+" · "+coverage+"%":t("Ещё не записаны"),t("Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата."),r.total>0?coverage:null)}
+    ${metric(t("Проверки безопасности"),sec.required>0?fmtInt(sec.proved||0)+(" "+t("из")+" ")+fmtInt(sec.required):sec.status==="NOT_APPLICABLE"?t("Не требуются"):t("Ещё не назначены"),sec.required>0?(t("Пройдены проверки, для которых сохранён результат. Заблокировано:")+" ")+fmtInt(sec.blocked||0)+".":t("Здесь появятся проверки, например доступ к личным данным или хранение ключей."),sec.required>0?100*(sec.proved||0)/sec.required:null)}
+    ${metric(t("Задачи разработки"),tasks.length?tasks.filter(x=>phase(x.status)[0]==="done").length+(" "+t("из")+" ")+tasks.length:t("План составляется"),tasks.length?t("Завершённые задачи из текущего плана."):t("После согласования плана здесь появятся задачи."),tasks.length?100*tasks.filter(x=>phase(x.status)[0]==="done").length/tasks.length:null)}
   </div>
-  ${(r.items||[]).length?`<section class="card"><h2 class="section-title">Что вы попросили сделать</h2>${r.items.map(item=>`<div class="row"><span>${esc(item.title)}</span><span class="pill">${esc(statusLabel(item.status))}</span></div>`).join("")}</section>`:""}
+  ${(r.items||[]).length?`<section class="card"><h2 class="section-title">${t("Что вы попросили сделать")}</h2>${r.items.map(item=>`<div class="row"><span>${esc(field(item,"title"))}</span><span class="pill">${esc(statusLabel(item.status))}</span></div>`).join("")}</section>`:""}
+  <h2 id="build-flow" class="section-title">${t("Текущий план")}</h2>${taskBoard(tasks)}
   ${activityPanels(s)}
-  <h2 id="build-flow" class="section-title">Ход работы</h2><div class="card"><div class="list">${taskRows||'<div class="empty">Задачи появятся после согласования плана.</div>'}</div></div>
-  <details id="engineering" class="tech-details"${detailsOpen?" open":""}><summary id="engineering-toggle">Подробности этапов, проверки и разрешения</summary>
-  <div class="dash-cards">${metric("Общее время",elapsed==null?"Ещё не измерено":fmtDuration(elapsed),"С начала запуска.")}${metric("Тесты",tests.status==="PENDING"&&!tests.passed&&!tests.failed?"Ещё не запускались":fmtInt(tests.passed||0)+" пройдено","Ошибок: "+fmtInt(tests.failed||0)+" · пропущено: "+fmtInt(tests.skipped||0))}</div>
-  <h2 id="stages" class="section-title">Этапы</h2><div class="card"><div class="list">${stageRows||'<div class="empty">Этапы ещё не записаны</div>'}</div></div>
+  <section id="engineering" class="check-group"><h2>${t("Проверки и разрешения")}</h2>
+  <div class="dash-cards">${metric(t("Общее время"),elapsed==null?t("Ещё не измерено"):fmtDuration(elapsed),t("С начала запуска."))}${metric(t("Тесты"),tests.status==="PENDING"&&!tests.passed&&!tests.failed?t("Ещё не запускались"):fmtInt(tests.passed||0)+(" "+t("пройдено")),(t("Ошибок:")+" ")+fmtInt(tests.failed||0)+(" "+t("· пропущено:")+" ")+fmtInt(tests.skipped||0))}</div>
   ${intelligenceBlock}
   ${contextOptimizerBlock}
   ${designBlock}
-  <div class="card"><div class="metric-label">Разрешения</div><div class="authority"><span>Локальные изменения: <b>${yes(auth.localWrites)}</b></span><span>DESIGN.md: <b>${yes(auth.designDocWrite)}</b></span><span>Прототипы: <b>${yes(auth.prototypeWrite)}</b></span><span>Git commit: <b>${yes(auth.gitHistory)}</b></span><span>Git push: <b>${yes(auth.gitRemote)}</b></span><span>Сеть: <b>${yes(auth.network)}</b></span><span>Секреты: <b>${yes(auth.secrets)}</b></span><span>Deploy: <b>${yes(auth.deploy)}</b></span><span>Браузер: <b>${yes(auth.browserInteraction)}</b></span><span>Запуск процессов: <b>${yes(auth.localProcess)}</b></span></div><hr><div class="metric-label">Проверки</div>
-  <div class="row"><div>Готовность результата</div><span class="pill ${statusClass(deliveryStatus)}">${esc(statusLabel(deliveryStatus))}</span></div>
-  <div class="row"><div>Полнота проверок</div><span class="pill ${statusClass(runRigor)}">${esc(statusLabel(runRigor))}</span></div>
-  <div class="row"><div>Сверка требований со спецификацией (G2)</div><span class="pill ${statusClass(g2EvidenceClass)}">${esc(statusLabel(g2EvidenceClass))}</span></div>
-  ${rigorDegradations.length?`<div class="metric-note">Ограничения проверок: ${esc(rigorDegradations.join(", "))}</div>`:""}
-  <div class="row"><div>Итоговый контроль</div><span class="pill ${statusClass(s.blindAcceptance||s.verification)}">${esc(statusLabel(s.blindAcceptance||s.verification||"PENDING"))}</span></div>
-  <div class="row"><div>Техническая проверка</div><span class="pill ${statusClass(s.verification)}">${esc(statusLabel(s.verification||"PENDING"))}</span></div>${design.relevant?`<div class="row"><div>Дизайн и UX</div><span class="pill ${statusClass(designDrift)}">${esc(designLabel(designDrift))}</span></div>`:""}<div class="row"><div>Независимая приёмка G4</div><span class="pill ${statusClass(s.blindAcceptance)}">${esc(statusLabel(s.blindAcceptance||"PENDING"))}</span></div>${browserBlock}</div></details>
+  <div class="card"><div class="metric-label">${t("Разрешения")}</div><div class="authority"><span>${t("Локальные изменения:")+" "}<b>${yes(auth.localWrites)}</b></span><span>DESIGN.md: <b>${yes(auth.designDocWrite)}</b></span><span>${t("Прототипы:")+" "}<b>${yes(auth.prototypeWrite)}</b></span><span>Git commit: <b>${yes(auth.gitHistory)}</b></span><span>Git push: <b>${yes(auth.gitRemote)}</b></span><span>${t("Сеть:")+" "}<b>${yes(auth.network)}</b></span><span>${t("Секреты:")+" "}<b>${yes(auth.secrets)}</b></span><span>Deploy: <b>${yes(auth.deploy)}</b></span><span>${t("Браузер:")+" "}<b>${yes(auth.browserInteraction)}</b></span><span>${t("Запуск процессов:")+" "}<b>${yes(auth.localProcess)}</b></span></div><hr><div class="metric-label">${t("Проверки")}</div>
+  <div class="row"><div>${t("Готовность результата")}</div><span class="pill ${statusClass(deliveryStatus)}">${esc(statusLabel(deliveryStatus))}</span></div>
+  <div class="row"><div>${t("Полнота проверок")}</div><span class="pill ${statusClass(runRigor)}">${esc(statusLabel(runRigor))}</span></div>
+  <div class="row"><div>${t("Сверка требований со спецификацией (G2)")}</div><span class="pill ${statusClass(g2EvidenceClass)}">${esc(statusLabel(g2EvidenceClass))}</span></div>
+  ${rigorDegradations.length?`<div class="metric-note">${t("Ограничения проверок:")+" "}${esc(rigorDegradations.join(", "))}</div>`:""}
+  <div class="row"><div>${t("Итоговый контроль")}</div><span class="pill ${statusClass(s.blindAcceptance||s.verification)}">${esc(statusLabel(s.blindAcceptance||s.verification||"PENDING"))}</span></div>
+  <div class="row"><div>${t("Техническая проверка")}</div><span class="pill ${statusClass(s.verification)}">${esc(statusLabel(s.verification||"PENDING"))}</span></div>${design.relevant?`<div class="row"><div>${t("Дизайн и UX")}</div><span class="pill ${statusClass(designDrift)}">${esc(designLabel(designDrift))}</span></div>`:""}<div class="row"><div>${t("Независимая приёмка G4")}</div><span class="pill ${statusClass(s.blindAcceptance)}">${esc(statusLabel(s.blindAcceptance||"PENDING"))}</span></div>${browserBlock}</div></section>
 `;
- if(focused==="engineering-toggle")document.getElementById(focused)?.focus({preventScroll:true});
+
 }
-document.getElementById("context-link")?.addEventListener("click",()=>{
- const details=document.getElementById("engineering");
- if(details)details.open=true;
-});
-function safeRender(state,mode){if(!state)return;const previous=projectionMode;projectionMode=mode||projectionMode;try{render(state)}catch(err){projectionMode=previous;document.getElementById("app").innerHTML=`<div class="card"><div class="metric-label">Dashboard не смог отрисовать состояние</div><div class="metric-note">Последний корректный снимок сохранён. Проверьте run-state synchronizer и ledger; ошибка отображения не меняет статус проекта.</div></div>`}}
-function applyLive(){if(window.MATRESHKA_RUN_STATE){safeRender(window.MATRESHKA_RUN_STATE,"LIVE")}}
-function poll(){const old=document.getElementById("state-poll");if(old)old.remove();const sc=document.createElement("script");sc.id="state-poll";sc.src="dashboard-state.js?t="+Date.now();sc.onload=()=>{applyLive();setTimeout(poll,10000)};sc.onerror=()=>{if(lastGood)safeRender(lastGood,"SNAPSHOT");else document.getElementById("app").textContent="Состояние dashboard недоступно. Проверьте ledger текущего run.";setTimeout(poll,10000)};document.body.appendChild(sc)}
-if(lastGood)safeRender(lastGood,"SNAPSHOT");
+const button=document.getElementById("refresh");
+const radios=document.querySelectorAll("input[name=language]");
+let timer=null, reading=false, previousPayload="", notice="";
+function displayNotice(key){
+ notice=key;
+ const el=document.getElementById("refresh-feedback");
+ if(el)el.textContent=key?t(key):"";
+}
+function safeRender(state,mode){
+ if(!state)return false;
+ const previous=projectionMode;
+ projectionMode=mode;
+ try{
+  render(state);
+  lastGood=state;
+  displayNotice(notice);
+  return true;
+ }catch{
+  projectionMode=previous;
+  // Последний корректный снимок сохранён.
+  displayNotice("Источник состояния недоступен");
+  return false;
+ }
+}
+function selectLanguage(value,persist){
+ language=value==="en"?"en":"ru";
+ document.documentElement.lang=language;
+ radios.forEach(r=>r.checked=r.value===language);
+ if(persist)try{localStorage.setItem("matreshka.dashboard.language",language)}catch{}
+ if(lastGood)safeRender(lastGood,projectionMode);
+}
+function applyLive(state){
+ if(!state||!Array.isArray(state.stages))return false;
+ const payload=JSON.stringify(state);
+ if(payload===previousPayload&&projectionMode==="LIVE")return true;
+ if(!safeRender(state,"LIVE"))return false;
+ previousPayload=payload;
+ return true;
+}
+function poll(manual=false){
+ if(reading)return;
+ clearTimeout(timer);
+ if(document.hidden&&!manual){timer=setTimeout(poll,10000);return}
+ reading=true;
+ button.disabled=true;
+ if(manual)displayNotice("Обновляем…");
+ const script=document.createElement("script"), before=previousPayload;
+ window.MATRESHKA_RUN_STATE=undefined;
+ script.src="dashboard-state.js?t="+Date.now();
+ let settled=false;
+ const timeout=setTimeout(()=>finish(false),8000);
+ function finish(loaded){
+  if(settled)return;
+  settled=true;
+  clearTimeout(timeout);
+  script.remove();
+  reading=false;
+  button.disabled=false;
+  if(loaded&&applyLive(window.MATRESHKA_RUN_STATE)){
+   displayNotice(manual?(before===previousPayload?"Изменений нет":"Состояние обновлено"):"");
+  }else{
+   if(lastGood&&projectionMode!=="SNAPSHOT")safeRender(lastGood,"SNAPSHOT");
+   if(manual||!lastGood)displayNotice("Источник состояния недоступен");
+  }
+  timer=setTimeout(poll,10000);
+ }
+ script.onload=()=>finish(true);script.onerror=()=>finish(false);
+ document.body.appendChild(script);
+}
+button.hidden=false;
+button.addEventListener("click",()=>poll(true));
+radios.forEach(r=>r.addEventListener("change",()=>selectLanguage(r.value,true)));
+let initial=lastGood?.locale==="en"?"en":"ru";
+try{const preferred=localStorage.getItem("matreshka.dashboard.language");if(["ru","en"].includes(preferred))initial=preferred}catch{}
+selectLanguage(initial,false);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
+window.addEventListener("pageshow",event=>{if(event.persisted)poll()});
 poll();
+
 </script>
 </body>
 </html>

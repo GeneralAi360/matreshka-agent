@@ -141,6 +141,7 @@ window.MATRESHKA_RUN_STATE = {
     "evidenceCount": 0,
     "blockedReason": null
   },
+  "skillUpdate": {"status": "UNKNOWN"},
   "stageActivity": [],
   "stages": [],
   "tasks": [],
@@ -172,6 +173,7 @@ window.MATRESHKA_RUN_STATE = {
   "verification": "PENDING",
   "blindAcceptance": "PENDING",
   "lastVerifiedCheckpoint": null,
+  "clarifications": null,
   "waitingForUser": null,
   "nextAction": "{{NEXT_ACTION}}",
   "updatedAt": "{{TIMESTAMP_ISO8601}}"
