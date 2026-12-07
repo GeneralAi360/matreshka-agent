@@ -2,7 +2,7 @@
 name: building-end-to-end
 description: >-
   Build or extend a substantial app, site, bot, integration, or feature from a plain-language request by selecting a simple interaction mode and project scenario, then entering Matreshka Agent's end-to-end controller. For user-facing products, automatically include Design Intelligence so UX/UI direction, root DESIGN.md, consistency, design review, and visual evidence are handled as part of development. Use for new projects, detailed product interviews, full-auto local development, continuing a Matreshka-managed project, or adopting an existing project that did not previously use Matreshka. Do not use for specification-only, plan-only, design-only, implementation-only, debugging-only, review-only, verification-only, audit, explanation, or clearly trivial changes.
-  Also use for Russian Интервью/онбординг and project session commands начать сессию / завершайте сессию. For an undefined project, show the menu and clarify the goal before entering execution.
+  Also use for Russian Интервью/онбординг and project session commands начать сессию / завершайте сессию, and requests to show progress for an active Matreshka run. For an undefined project, show the menu and clarify the goal before entering execution.
 ---
 
 # Build End-to-End
@@ -13,10 +13,12 @@ Read [interaction-modes.md](references/interaction-modes.md) before resolving a 
 Read [launch-scenarios.md](references/launch-scenarios.md) before deciding whether this is a new project, a Matreshka-managed continuation, or an existing project being adopted for the first time.
 Read [context-and-decisions.md](references/context-and-decisions.md) before selecting/updating project context, proposing ADR, creating human progress, or resuming a run with those artifacts. Use its templates only after controller confirms path and Matreshka state-write authority.
 Read [brief-traceability.md](references/brief-traceability.md) before constructing handoff. Wrapper preserves source request but does not create source-brief/requirements/gate files itself.
-Read [project-lifecycle.md](references/project-lifecycle.md) for every launch or session command: mandatory menu, stack-appropriate bootstrap/AGENTS, capability audit, design question, Feedback and checkpoint recovery. Read [run-observability.md](references/run-observability.md) for the mandatory controller-owned dashboard; browser display remains capability-dependent.
+Read [project-lifecycle.md](references/project-lifecycle.md) for every launch or session command: mandatory menu, stack-appropriate bootstrap/AGENTS, capability audit, design question, Feedback and checkpoint recovery. Read [run-observability.md](references/run-observability.md) for the mandatory controller-owned dashboard; the controller opens the first synchronized panel in the available in-app viewer and returns a clickable action using its opening policy.
 For new or changed scaffolding, the controller must apply [project-layouts.md](references/project-layouts.md) and [testing-bootstrap.md](references/testing-bootstrap.md): specification-driven architecture, actual frontend/backend/data ownership, concrete test preparation and stage handoffs. Existing projects map their current paths; hosting/provider examples never choose the architecture.
 
 For user-facing websites/apps/mobile/desktop interfaces, do not treat design as an optional cosmetic follow-up. Signal `DESIGN_RELEVANT` in the controller handoff and let the source-qualified controller invoke `matreshka-agent:designing-product-experience` when Design Intelligence requires recon, direction, prototype exploration, root `DESIGN.md`, or design reconciliation. A UI-bearing project whose current design contract already fully covers the requested pattern may proceed without a fresh design exploration; consistency is the goal, not ceremony.
+
+For a status-only request such as “покажи прогресс” in a current project, route to the controller to show the reconciled panel using the opening policy. Keep the existing run; if none exists, report that directly.
 
 ## Always show the launch menu
 

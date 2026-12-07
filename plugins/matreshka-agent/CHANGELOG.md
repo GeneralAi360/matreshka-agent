@@ -19,6 +19,8 @@ All notable changes to Matreshka Agent are recorded here.
 
 ### Workflow additions
 
+- Open the onboarding dashboard in an available in-app preview at first sync, with a clickable private link or snapshot fallback. Script-restricted viewers show the saved progress and next action.
+
 - Mandatory Build End-to-End menu even with a supplied goal; Russian interview/onboarding aliases and supported Codex default-prompt hints without a native-dropdown guarantee.
 - Required project lifecycle contract: proportional frontend/backend/tests scaffold, preserved root AGENTS.md, skill/tool/config capability audit, existing-design decision and root DESIGN.md, project Feedback, session checkpoint, and mandatory dashboard from authorized onboarding state.
 - Russian/English session start/end routing that reconciles actual state and saves unfinished work without false completion or implicit Git/provider authority.
