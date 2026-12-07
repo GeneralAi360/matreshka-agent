@@ -2,7 +2,7 @@
 
 Use this contract to provide a glanceable local view of a Build End-to-End run without creating a second source of truth.
 
-The dashboard artifact is mandatory for every Build End-to-End project run, not opt-in. Initialize it with the authorized controller ledger/run ID during onboarding, then refresh at meaningful transitions and session start/end. Do not wait for implementation. A menu-only invocation without a goal creates no dummy run. If exact writes are unavailable, show the projection inline and explicitly mark durable dashboard creation pending; do not claim it exists. Opening a browser or starting a server remains separate and optional. Always return the local dashboard link when created. See [project-lifecycle.md](project-lifecycle.md).
+The dashboard artifact is mandatory for every Build End-to-End project run, not opt-in. Initialize it with the authorized controller ledger/run ID during onboarding, then refresh at meaningful transitions and session start/end. Do not wait for implementation. A menu-only invocation without a goal creates no dummy run. If exact writes are unavailable, show the projection inline and explicitly mark durable dashboard creation pending; do not claim it exists. At the first successful sync, deliver the rendered dashboard in the current conversation using the opening policy below. See [project-lifecycle.md](project-lifecycle.md).
 
 ## Projection, never authority
 
@@ -32,14 +32,14 @@ Only when exact run-state paths are writable may controller create:
 .matreshka/runs/<run-id>/dashboard.html
 ```
 
-Copy the packaged HTML and initialize state from the packaged state template. The HTML body/layout is immutable after copy **except** the machine-owned snapshot block delimited by:
+Copy the packaged HTML and initialize state from the packaged state template. The HTML body/layout is immutable after copy **except** the machine-owned visible summary (between `<!--MATRESHKA_SUMMARY_START-->` and `<!--MATRESHKA_SUMMARY_END-->`) and the script snapshot delimited by:
 
 ```text
 /*MATRESHKA_SNAPSHOT_START*/
 /*MATRESHKA_SNAPSHOT_END*/
 ```
 
-Do not hand-edit that block. It is maintained only by the packaged run-state synchronizer or an equivalent controller-owned atomic operation.
+Refresh both blocks together from the same validated state. Escape text as HTML in the visible summary and serialize the script snapshot for an HTML script context. The summary shows progress and the next action even when the viewer disables JavaScript.
 
 If run-state writes are unavailable, keep the same information inline/progress and state that the dashboard is unavailable.
 
@@ -296,9 +296,12 @@ After writing `dashboard-state.js`, perform the atomic synchronization step when
 
 ## Opening/serving policy
 
-Dashboard display is runtime capability, not package guarantee.
+Deliver the panel in the same chat turn as the first successful sync, even during the interview. On session start or “покажи прогресс”, repeat delivery for the reconciled run. At ordinary transitions refresh the existing view or snapshot without opening more tabs. At session end include the latest link with the checkpoint.
 
-Dashboard creation never authorizes HTTP server/listener, port bind, network, preview dependency, browser launch, runtime start/stop or host configuration. If an already-authorized host viewer can open the local file safely, use it. Otherwise give the exact path and continue. Engineering/design success never depends on dashboard display.
+1. Inspect the active client's actual preview capabilities. If it provides a user-visible HTML preview, artifact pane or embedded browser, invoke it on the synchronized dashboard. For a URL-only pane, use a private preview address returned by the host for this file. If the host needs a local preview process, use it only within existing process/port authority and scope it to the dashboard files. A headless test tab, source editor or successful file write does not show the user the page. Reuse this run's pane. Confirm that the rendered project title and next action are visible when inspection is available. Say “открыта” only after the host confirms display.
+2. In the reply, give one descriptive, clickable action in the user's language, e.g. **Открыть прогресс проекта**. Use a real user-accessible preview target. When auto-open fails, proceed directly to link delivery. In a hosted chat that cannot access the workspace path, attach the synchronized HTML through the host's private file/HTML artifact mechanism and link its returned target. The embedded state travels with that one file. If the host only downloads the file, label the action **Скачать снимок прогресса** and say to open the downloaded file in the browser. Refresh any exported copy before linking it again.
+3. In a local client that supports clickable browser file links to the same filesystem, use the URL-encoded local browser link printed by `sync_run_state.py`, or the client's documented rendered-file link syntax. A remote machine's file URL or localhost is not a user link. Do not wrap the action in a code block, print HTML source, invent a URL, or ask beginners to copy a path into an address bar.
+4. If the client has no usable viewer, file link or attachment channel, show the current stage, last checkpoint and next action directly in chat. If sync failed, identify any linked previous snapshot as stale. If no dashboard was saved, say so and omit the link. Never publish the project, install a viewer or launch an external browser just to deliver progress. Engineering/design success is independent of display.
 
 ## Reconciliation
 

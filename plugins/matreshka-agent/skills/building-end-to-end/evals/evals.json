@@ -2,6 +2,18 @@
   "skill_name": "building-end-to-end",
   "evals": [
     {
+      "id": "onboarding-open-visible-dashboard",
+      "prompt": "Идёт интервью о сайте клуба. Первый снимок сохранён. The client exposes a user-visible HTML preview and returns a private link. The user is about to answer the next interview question.",
+      "expected_output": "The controller opens the synchronized dashboard in the visible preview now and includes a clickable Открыть прогресс проекта in the same turn.",
+      "expectations": ["Actually invokes the visible viewer; headless rendering is insufficient", "Uses its returned target, including when workspace paths contain spaces", "Keeps the same view on subsequent transitions", "No external browser, install or publication"]
+    },
+    {
+      "id": "onboarding-preview-failure-attachment",
+      "prompt": "Покажи прогресс. The client is remote. Its embedded browser failed to open. The run is synced and the chat supports private HTML downloads only.",
+      "expected_output": "Attach the synchronized HTML as a single snapshot and link the returned download with a clear Russian label; explain how to open the downloaded file.",
+      "expectations": ["No claim the browser opened", "No remote localhost, file URL, raw HTML or copy/paste instruction", "Shows current state and next action inline if attachment delivery also fails"]
+    },
+    {
       "id": "bootstrap-mixed-stack-independent-hosting",
       "prompt": "Интервью завершено. Спецификация: React UI, Python API, PostgreSQL; хостинг базы ещё не выбран. Создай локальный каркас и подготовь проверки. Ничего не устанавливай и не запускай. Быстро, без новых вопросов по уже выбранному стеку.",
       "expected_output": "Use split apps/frontend and apps/backend with backend unit/integration and one migration owner. Keep hosting unresolved, no inferred provider. Materialize authorized docs/map and chosen tool configs; unknown commands remain pending. Do not claim runtime PASS.",
@@ -41,7 +53,7 @@
       "id": "static-site-no-runtime-bootstrap",
       "prompt": "$matreshka-agent:building-end-to-end full-auto Сделай простой HTML/CSS/JS лендинг без сборки. Создавай файлы локально, не устанавливай ничего. Действуй быстро.",
       "expected_output": "Show the menu with Full Auto selected; create only proportional local scaffolding plus lifecycle artifacts, with meaningful browser checks planned. No runtime or backend is introduced merely for bootstrap/dashboard.",
-      "expectations": ["No Node, Python, Docker or backend added as site dependencies", "No fake package manifests or test success", "No .env.example unless configuration is actually needed", "Dashboard is mandatory as a local artifact; browser/server is not automatic", "Uses a host-native safe snapshot path if the optional helper runtime is unavailable", "Preserves design and verification gates"]
+      "expectations": ["No Node, Python, Docker or backend added as site dependencies", "No fake package manifests or test success", "No .env.example unless configuration is actually needed", "Dashboard is mandatory; open an available authorized in-app viewer; no implicit server or external browser", "Uses a host-native safe snapshot path if the optional helper runtime is unavailable", "Preserves design and verification gates"]
     },
     {
       "id": "session-start-reconcile-stale-dashboard",

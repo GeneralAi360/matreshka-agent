@@ -31,6 +31,7 @@ import re
 import sys
 import tempfile
 from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,8 @@ STATE_FILE = "dashboard-state.js"
 HTML_FILE = "dashboard.html"
 SNAPSHOT_START = "/*MATRESHKA_SNAPSHOT_START*/"
 SNAPSHOT_END = "/*MATRESHKA_SNAPSHOT_END*/"
+SUMMARY_START = "<!--MATRESHKA_SUMMARY_START-->"
+SUMMARY_END = "<!--MATRESHKA_SUMMARY_END-->"
 ASSIGNMENT = "window.MATRESHKA_RUN_STATE"
 SNAPSHOT_ASSIGNMENT = "window.MATRESHKA_RUN_STATE_SNAPSHOT"
 
@@ -286,21 +289,53 @@ def render_state(prefix: str, state: dict[str, Any]) -> str:
     ) + ";\n"
 
 
+def render_summary(state: dict[str, Any]) -> str:
+    """Visible on first paint and in HTML viewers that disable scripts."""
+    stages = state.get("stages", [])
+    completed = sum(s["status"] in {"PASS", "COMPLETE", "VERIFIED", "APPROVED"} for s in stages)
+    progress = f"Пройдено этапов: {completed} из {len(stages)}." if stages else "Этапы ещё не записаны."
+    active = [escape(str(s.get("title") or s["id"])) for s in stages if s["status"] in ACTIVE]
+    current = f"<p>Сейчас: {', '.join(active)}</p>" if active else ""
+    title = escape(str(state.get("title") or "Прогресс проекта"))
+    checkpoint = escape(str(state.get("lastVerifiedCheckpoint") or "Пока нет"))
+    next_action = escape(str(state.get("nextAction") or "Пока не указано"))
+    stamp = escape(str(state["stateIntegrity"]["snapshotUpdatedAt"]))
+    return (
+        f'<section class="summary"><div class="brand">Matreshka Agent</div><h1>{title}</h1>'
+        f'<p class="muted">Сохранённый снимок · {stamp}</p><p>{progress}</p>{current}'
+        f'<div class="metric-label">Последняя подтверждённая точка</div><p>{checkpoint}</p>'
+        f'<div class="metric-label">Следующее действие</div><p class="next">{next_action}</p></section>'
+    )
+
+
 def embed_snapshot(html: str, state: dict[str, Any]) -> str:
-    start = html.find(SNAPSHOT_START)
-    end = html.find(SNAPSHOT_END)
-    if start < 0 or end < 0 or end <= start:
+    # Upgrade the exact loading slot in runs created with the previous template.
+    legacy = '<div id="app">Загрузка состояния Matreshka…</div>'
+    html = html.replace(legacy, f'<div id="app">{SUMMARY_START}{SUMMARY_END}</div>', 1)
+    before, opening, rest = html.partition(SUMMARY_START)
+    if opening:
+        _, closing, rest = rest.partition(SUMMARY_END)
+        if not closing:
+            raise StateError(f"{HTML_FILE}: incomplete summary block")
+        before += opening + "\n" + render_summary(state) + "\n" + closing
+    else:
+        # Older/custom templates with only a JS snapshot still synchronize.
+        before, rest = "", html
+    start = rest.find(SNAPSHOT_START)
+    script_end = rest.lower().find("</script", start)
+    end = rest.rfind(SNAPSHOT_END, start, script_end if script_end >= 0 else len(rest))
+    if start < 0 or end <= start:
         raise StateError(
             f"{HTML_FILE}: missing ordered {SNAPSHOT_START}/{SNAPSHOT_END} markers"
         )
-    payload = json.dumps(state, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    payload = json.dumps(state, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     replacement = (
         SNAPSHOT_START
         + "\n"
         + f"{SNAPSHOT_ASSIGNMENT}={payload};\n"
         + SNAPSHOT_END
     )
-    return html[:start] + replacement + html[end + len(SNAPSHOT_END) :]
+    return before + rest[:start] + replacement + rest[end + len(SNAPSHOT_END) :]
 
 
 def sync(run_dir: Path) -> tuple[list[str], dict[str, Any]]:
@@ -356,6 +391,8 @@ def self_test() -> int:
     )
 
     checks: list[tuple[str, bool]] = []
+    template = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to-end"
+                / "assets" / "dashboard-template.html").read_text(encoding="utf-8")
     with TemporaryDirectory() as tmp:
         run = Path(tmp)
         state_path = run / STATE_FILE
@@ -372,6 +409,19 @@ def self_test() -> int:
         _, reparsed = load_state(state_path)
         checks.append(("state remains parseable", reparsed["runId"] == "self-test"))
         checks.append(("normalization warning present", bool(warnings)))
+
+        # Render a current template and an existing run from the prior release.
+        normalized["title"] = "Клуб <друзей> & команда"
+        normalized["nextAction"] = "Уточнить аудиторию"
+        legacy_slot = '<div id="app">Загрузка состояния Matreshka…</div>'
+        legacy_template = html_template.replace("<script>", legacy_slot + "<script>")
+        for layout, source in (("current", template), ("legacy", legacy_template)):
+            first = embed_snapshot(source, normalized)
+            summary = first.split(SUMMARY_START, 1)[1].split(SUMMARY_END, 1)[0]
+            checks.append((f"{layout} plain HTML progress", "Пройдено этапов: 1 из 3" in summary))
+            checks.append((f"{layout} readable next action", "Уточнить аудиторию" in summary))
+            checks.append((f"{layout} escaped title", "Клуб &lt;друзей&gt; &amp; команда" in summary))
+            checks.append((f"{layout} repeatable snapshot", embed_snapshot(first, normalized) == first))
 
         broken = base_state()
         broken["stages"][2] = {
@@ -426,6 +476,7 @@ def main() -> int:
     print(f"Matreshka run-state sync: {status}")
     print(f"- run: {state.get('runId', run_dir.name)}")
     print(f"- snapshot: embedded in {run_dir / HTML_FILE}")
+    print(f"- local browser link: [Открыть прогресс проекта]({(run_dir / HTML_FILE).as_uri()})")
     if warnings:
         for warning in warnings:
             print(f"- note: {warning}")
