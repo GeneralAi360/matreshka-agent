@@ -54,6 +54,7 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "c0b17c400a9de16741b766949259fcf2c4d3a92840f82969448597218193d376",
     "7b0d4b5ff0c857616e389c34b3c51e37a1c6c2467a65c5a878e3effe6b8d41de",
     "42af85770df266ba5a3946b8f6f727e39d29fd6efe74e479b2f881438cd59b1c",
     "c713d6c01c8cbb35ee461b9273a71890816f983c27891ca123d5f17e04208fce",
@@ -503,7 +504,7 @@ def render_summary(state: dict[str, Any]) -> str:
     for task in tasks:
         kind, status = phase(task.get("status"))
         kind = "doing" if kind == "some" else kind
-        board.setdefault(kind, []).append(f'<div class="work-item"><span class="task-id">{escape(str(task.get("id","")))}</span>'
+        board.setdefault(kind, []).append('<div class="work-item">'
                                          f'<strong>{field(task,"title")}</strong><p>{label(status)}</p></div>')
     lanes = "".join(f'<section class="board-lane"><h3>{label(name)}<small>{len(board[kind])}</small></h3>{"".join(board[kind])}</section>'
                     for kind, name in [("doing","В работе"),("stopped","Требуют внимания"),("ahead","В очереди"),("done","Готово"),("skipped","Пропущено")] if kind in board)
@@ -518,9 +519,10 @@ def render_summary(state: dict[str, Any]) -> str:
             amount = f"{tokens:,}".replace(",", " ")
             spent.append(f'<div class="chart-row"><span>{title}</span><b>{amount}</b><div class="meter"><i style="width:{tokens*100/peak:.3f}%"></i></div></div>')
         for skill in row["skills"]:
-            skills.setdefault((skill["name"],skill.get("title") or skill["name"]),[]).append(title+(f' × {skill["uses"]}' if skill["uses"]>1 else ''))
-    listed = "".join(f'<div class="skill-item"><b>{label(name)}</b><span class="metric-note">{" · ".join(places)} · {escape(slug)}</span></div>'
-                     for (slug,name),places in skills.items())
+            name = skill.get("title") or re.sub(r"[-_]+", " ", skill["name"].split(":")[-1])
+            skills.setdefault((skill["name"], name), []).append(title + (f' × {skill["uses"]}' if skill["uses"] > 1 else ""))
+    listed = "".join(f'<div class="skill-item"><b>{label(name)}</b><span class="metric-note">{" · ".join(places)}</span></div>'
+                     for (_,name),places in skills.items())
     usage = state.get("usage") or {}
     total_key = {"EXACT":"totalTokens","PARTIAL":"observedTokens"}.get(usage.get("status"))
     total = usage.get(total_key)
@@ -532,18 +534,23 @@ def render_summary(state: dict[str, Any]) -> str:
     def row_item(name, value):
         return f'<div class="row"><span>{label(name)}</span><span>{value}</span></div>'
     auth = state.get("authority") or {}
-    auth_labels = {"localWrites":"Локальные изменения:", "designDocWrite":"DESIGN.md", "prototypeWrite":"Прототипы:",
-                   "gitHistory":"Git commit","gitRemote":"Git push","network":"Сеть:","secrets":"Секреты:",
-                   "deploy":"Deploy","browserInteraction":"Браузер:","localProcess":"Запуск процессов:"}
+    auth_labels = {"localWrites":"Локальные изменения:", "designDocWrite":"Правила дизайна", "prototypeWrite":"Прототипы:",
+                   "gitHistory":"История изменений","gitRemote":"Отправка изменений","network":"Сеть:","secrets":"Секреты:",
+                   "deploy":"Публикация проекта","browserInteraction":"Браузер:","localProcess":"Запуск процессов:"}
     perm = "".join(row_item(name,label("Разрешено" if auth.get(key) else "Нет")) for key,name in auth_labels.items())
     tests = state.get("tests") or {}
     checks_rows = [row_item("Тесты",label("Ещё не запускались") if tests.get("status","PENDING")=="PENDING" and not (tests.get("passed") or tests.get("failed")) else f'{tests.get("passed",0)} {label("пройдено")} · {label("Ошибок:")} {tests.get("failed",0)}')]
-    for key,name in [("deliveryStatus","Готовность результата"),("verification","Техническая проверка"),("blindAcceptance","Независимая приёмка G4")]:
+    for key,name in [("deliveryStatus","Готовность результата"),("verification","Техническая проверка"),("blindAcceptance","Независимая приёмка")]:
         status=state.get(key) or "PENDING"
         checks_rows.append(row_item(name,label(statuses.get(status,phase(status)[1]))))
-    stamp = escape(str(state["stateIntegrity"]["snapshotUpdatedAt"]))
-    version = (' · <a href="https://github.com/GeneralAi360/matreshka-agent/commits/main/">'+label("Доступно обновление навыка")+'</a>') if (state.get("skillUpdate") or {}).get("status")=="AVAILABLE" else ""
-    return (f'<div class="header"><h1>{field(state,"title","Прогресс проекта")}</h1><small>{label("Сохранённый снимок")} · {stamp}{version}</small></div>'
+    stamp = parse_iso(state.get("updatedAt")) or parse_iso(state["stateIntegrity"].get("snapshotUpdatedAt"))
+    time_note = ""
+    if stamp:
+        utc = stamp.replace(tzinfo=timezone.utc) if stamp.tzinfo is None else stamp.astimezone(timezone.utc)
+        date = bilingual(utc.strftime("%d.%m.%Y"), utc.strftime("%Y-%m-%d"))
+        time_note = f'<span class="updated">{label("Данные на")} <time datetime="{utc.isoformat()}">{date} · {utc:%H:%M} UTC</time></span>'
+    version = ('<a href="https://github.com/GeneralAi360/matreshka-agent/commits/main/">'+label("Доступно обновление навыка")+'</a>') if (state.get("skillUpdate") or {}).get("status")=="AVAILABLE" else ""
+    return (f'<div class="header"><h1>{field(state,"title","Прогресс проекта")}</h1><div class="metadata">{time_note}{version}</div></div>'
             + instrument + cards + (f'<section class="card"><h2>{label("Что вы попросили сделать")}</h2>{requests}</section>' if requests else '')
             + f'<h2 id="build-flow" class="section-title">{label("Текущий план")}</h2>'+board_html+panels
             + f'<section class="check-group" id="engineering"><h2>{label("Проверки и разрешения")}</h2>{"".join(checks_rows)}<h3>{label("Разрешения")}</h3>{perm}</section>')
@@ -744,6 +751,9 @@ def self_test() -> int:
                 checks.append((label, False))
         offline = render_summary(normalized)
         checks.append(("always visible checks", 'id="engineering"' in offline and "<details" not in offline))
+        checks.append(("dated public summary", "Данные на" in offline and "As of" in offline))
+        checks.append(("no snapshot labels in the summary", not any(
+            label in offline for label in ("Сохранённый снимок", "Saved snapshot"))))
         checks.append(("offline English timeline", "Project timeline" in offline and "Текущий план" in offline))
         broken = base_state()
         broken["stages"][2] = {

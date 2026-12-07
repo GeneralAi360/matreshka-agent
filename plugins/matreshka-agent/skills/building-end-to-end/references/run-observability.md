@@ -52,7 +52,7 @@ Therefore:
 1. `dashboard-state.js` remains the fresh projection when reachable;
 2. `dashboard.html` carries the last-known-good synchronized snapshot inside the marked block;
 3. the page renders the embedded snapshot immediately, then overlays live state when the sibling script loads;
-4. when live loading fails, the page visibly labels the data as a snapshot/stale-capable projection rather than going blank;
+4. show the time of the displayed data in live and offline views. If a manual refresh fails, keep those data visible and show a short refresh message;
 5. a render exception must not permanently kill future polling;
 6. a broken new state must never overwrite the last valid embedded snapshot.
 
