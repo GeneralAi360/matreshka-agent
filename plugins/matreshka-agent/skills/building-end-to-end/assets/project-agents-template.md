@@ -26,11 +26,8 @@ Resolve source identity and read the relevant SKILL.md before using a skill. Do 
 | Matreshka building-end-to-end | <qualified source> | New build, onboarding or session lifecycle | <evidence> |
 | Matreshka controller | <same package source> | State, gates and execution ownership | <evidence> |
 | Matreshka designing-product-experience | <same package source> | Material UI/design decisions and DESIGN.md | <evidence> |
-| Context7 | <actual tool identifiers and skill path if one exists> | Version-specific library/API documentation | <evidence; official docs fallback> |
-| shadcn/ui | <actual SKILL.md and tools separately> | Work on selected shadcn components | <evidence; project config separately> |
-| 21st.dev | <actual skill/tool source and operation> | Requested component retrieval, team install or publication | <evidence; distinguish capabilities> |
-| Impeccable | <actual qualified SKILL.md> | Selected design creation/refinement | <evidence; prerequisites> |
-| Anthropic frontend-design | <source-qualified SKILL.md> | Selected UI design/implementation or disclosed fallback | <evidence> |
+| Matreshka design workflow | <bundled design skill path> | Create or maintain DESIGN.md | <evidence> |
+| Version-specific documentation | <available host documentation tools, if any> | Retrieve applicable official documentation | <evidence or NOT_CHECKED> |
 
 Full discovery evidence: docs/capabilities.md. Use `NOT_FOUND` for an absent source, never a fabricated path. Add other project-required skills conditionally (for example Supabase for database work), with verified source and trigger.
 

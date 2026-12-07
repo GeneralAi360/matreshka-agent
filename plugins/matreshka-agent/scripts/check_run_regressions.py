@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard Matreshka against regression classes learned from Autopilot v1.0.1+.
+"""Guard Matreshka against regressions in local run state.
 
 This is a static/offline contract check. It does not claim native behavior.
 """
@@ -15,7 +15,7 @@ sys.dont_write_bytecode = True
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Check Autopilot-derived hardening invariants.")
+    parser = argparse.ArgumentParser(description="Check local run-state invariants.")
     parser.add_argument(
         "plugin_path",
         nargs="?",
@@ -133,17 +133,17 @@ def main() -> int:
         "check_context_budget.py",
         "evaluate_native_repeatability.py",
         "--validate-plan",
-        "check_autopilot_regressions.py",
+        "check_run_regressions.py",
     ):
         require(workflow, marker, "CI hardening wiring", failures)
 
     if failures:
-        print(f"Autopilot-regression hardening: FAIL ({len(failures)} finding(s))")
+        print(f"Run-state regression checks: FAIL ({len(failures)} finding(s))")
         for failure in failures:
             print(f"- {failure}")
         return 1
 
-    print("Autopilot-regression hardening: PASS")
+    print("Run-state regression checks: PASS")
     print("- A1 embedded last-known-good dashboard snapshot")
     print("- A2 atomic state validation/synchronization")
     print("- A3 mechanically checked stage invariants")

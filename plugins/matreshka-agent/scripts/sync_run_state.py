@@ -54,6 +54,8 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "30b23c465c6a1565e816b38006638c2cbf4c212e63ed09fb5c83f68c3db66df2",
+    "e5f1ac6e344d28dc9163e4e121ac64780979376449e3a9b7af475dc5e6630eef",
     "c0b17c400a9de16741b766949259fcf2c4d3a92840f82969448597218193d376",
     "7b0d4b5ff0c857616e389c34b3c51e37a1c6c2467a65c5a878e3effe6b8d41de",
     "42af85770df266ba5a3946b8f6f727e39d29fd6efe74e479b2f881438cd59b1c",

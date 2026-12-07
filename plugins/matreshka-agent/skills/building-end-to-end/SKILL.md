@@ -37,7 +37,7 @@ Matreshka Build End-to-End
   existing-project  — подключить Matreshka к существующему проекту, который раньше разрабатывался без неё
 
 Сессия: начать сессию / завершайте сессию
-Проверить навыки и инструменты — Context7, shadcn/ui, 21st.dev, Impeccable, frontend-design
+Проверить наличие встроенных навыков и доступных инструментов среды
 
 Если проект имеет интерфейс, Matreshka также проверит UX/UI, DESIGN.md и дизайн-консистентность автоматически.
 ```
@@ -149,7 +149,7 @@ If user message contains apparent credential value, do not preserve value in art
 
 In `INTERVIEW`, ask one material product/UX question at a time until product is sufficiently defined. Recommend an answer when safe. Do not use fixed question count; do not ask repository facts inspection can answer.
 
-Resolve whether a ready design exists. If unknown, ask; if absent, offer creation with available qualified Impeccable or a disclosed fallback. Carry the answer into the controller-owned root `DESIGN.md` workflow. Never repeat a question already answered by accepted evidence.
+Resolve whether a ready design exists. If unknown, ask; if absent, offer creation with the bundled Matreshka design workflow. Carry the answer into the controller-owned root `DESIGN.md` workflow. Never repeat a question already answered by accepted evidence.
 
 When user cannot explain desired visual direction, do **not** turn interview into dozens of abstract questions about radius/colors. Let controller/Design Intelligence prefer a bounded visual exploration of usually three genuinely different interactive directions when seeing alternatives is higher leverage than more questions.
 
@@ -199,7 +199,7 @@ Controller is responsible for:
 - design/code/security review, technical/browser/visual verification, design drift/docs drift;
 - dashboard projection and final completion claim.
 
-Do not copy controller state transitions/permission/task/review/verification/finishing/Git/remote behavior into wrapper. Do not invoke unqualified third-party design/autopilot/planning skills. If bundled controller identity cannot be verified, return `HANDOFF_REQUIRED`. Inline/degraded controller execution only after source-qualified Matreshka controller entered.
+Do not copy controller state transitions/permission/task/review/verification/finishing/Git/remote behavior into wrapper. Do not invoke unqualified external workflows in place of the bundled design, controller or planning workflow. If bundled controller identity cannot be verified, return `HANDOFF_REQUIRED`. Inline/degraded controller execution only after source-qualified Matreshka controller entered.
 
 ## Stop safely on oversized or foggy scope
 
