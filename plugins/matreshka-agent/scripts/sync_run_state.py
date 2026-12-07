@@ -54,6 +54,7 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "42af85770df266ba5a3946b8f6f727e39d29fd6efe74e479b2f881438cd59b1c",
     "c713d6c01c8cbb35ee461b9273a71890816f983c27891ca123d5f17e04208fce",
     "ebf1b9e4ece6ce9bd484a73527d9bb9541a4c57c0b9a2efa5c09922555490764",
     "1690a7025fcec526c1f19d000a2a74ddffef687fc68584f193ef3811be310eeb",
@@ -227,6 +228,28 @@ def normalize_and_validate(state: dict[str, Any]) -> tuple[dict[str, Any], list[
         if stage_id not in order:
             warnings.append(f"stage {stage_id} is not declared in stageOrder")
 
+    clarification = data.get("clarifications")
+    if clarification is not None:
+        if not isinstance(clarification, dict):
+            raise StateError("clarifications must be a count pair")
+        answered, total = clarification.get("answered"), clarification.get("total")
+        if type(answered) is not int or type(total) is not int or not 0 <= answered <= total <= 2**53-1:
+            raise StateError("clarifications require 0 <= answered <= total")
+
+    version = data.get("skillUpdate")
+    if version is not None:
+        if not isinstance(version, dict) or version.get("status") not in {"UNKNOWN", "CURRENT", "AVAILABLE"}:
+            raise StateError("invalid skill update status")
+        if version["status"] != "UNKNOWN":
+            installed, upstream = version.get("installedRevision"), version.get("upstreamRevision")
+            valid_refs = all(isinstance(ref, str) and re.fullmatch(r"[0-9a-f]{40}", ref) for ref in (installed, upstream))
+            if not valid_refs or not parse_iso(version.get("checkedAt")):
+                raise StateError("skill update requires verified revision metadata")
+            if version["status"] == "CURRENT" and installed != upstream:
+                raise StateError("CURRENT requires matching revisions")
+            if version["status"] == "AVAILABLE" and (installed == upstream or version.get("relation") != "behind"):
+                raise StateError("AVAILABLE requires confirmed upstream ancestry")
+
     activity = data.get("stageActivity", [])
     if not isinstance(activity, list):
         raise StateError("stageActivity requires a list")
@@ -390,87 +413,139 @@ def phase(status):
     return "ahead", "Не запускалось" if status == "NOT_RUN" else "Впереди"
 
 
-def graphic_summary(state):
+def bilingual(ru, en):
+    if ru == en:
+        return escape(str(ru))
+    return (f'<span class="ru-copy" lang="ru">{escape(str(ru))}</span>'
+            f'<span class="en-copy" lang="en">{escape(str(en))}</span>')
+
+
+def render_summary(state: dict[str, Any]) -> str:
+    """Render an offline, script-independent dashboard using the same UI catalog."""
+    source = TEMPLATE.read_text(encoding="utf-8")
+    marker = '<script type="application/json" id="dashboard-en">'
+    catalog = json.loads(source.split(marker, 1)[1].split("</script>", 1)[0])
+
+    def label(key):
+        return bilingual(key, catalog.get(key, key))
+
+    def field(row, key, fallback=""):
+        value = row.get(key)
+        if not value:
+            return label(fallback)
+        return bilingual(value, row.get(key + "En") or value)
+
     stages = {x["id"]: x for x in state.get("stages", [])}
     order = list(dict.fromkeys([*state.get("stageOrder", []), *stages]))
-    titles = {sid: str(stages.get(sid, {}).get("title") or STAGE_NAMES.get(sid, sid)) for sid in order}
-    bars, steps, active, blocked = [], [], [], []
+    titles, steps, active, blocked = {}, [], [], []
     complete = applicable = 0
     for sid in order:
-        kind, label = phase(stages.get(sid, {}).get("status"))
-        bar = f'<i class="track {kind}" aria-hidden="true"></i>'
-        bars.append(bar)
+        stage = stages.get(sid, {})
+        title = field(stage, "title", STAGE_NAMES.get(sid, sid))
+        titles[sid] = title
+        kind, status = phase(stage.get("status"))
         complete += kind == "done"
         applicable += kind != "skipped"
         if kind == "doing":
-            active.append(titles[sid])
+            active.append(title)
         if kind == "stopped":
-            blocked.append(titles[sid])
+            blocked.append(title)
         current = ' aria-current="step"' if kind == "doing" else ""
-        steps.append(f'<li{current}>{bar}<strong>{escape(STAGE_NAMES.get(sid, titles[sid]))}</strong>'
-                     f'<small>{label}</small></li>')
+        duration = stage.get("durationSeconds")
+        if duration is None:
+            start, end = parse_iso(stage.get("startedAt")), parse_iso(stage.get("finishedAt"))
+            if start and end and start.utcoffset() is not None and end.utcoffset() is not None and end >= start:
+                duration = (end-start).total_seconds()
+        time = f' · {int(duration)} {label("с")}' if isinstance(duration, (float, int)) else ""
+        steps.append(f'<li class="{kind}"{current}><i class="node" aria-hidden="true"></i><strong>{title}</strong>'
+                     f'<small>{label(status)}{time}</small></li>')
     current = " · ".join(active or blocked)
     if not current:
-        current = ("Этап ещё не указан" if not stages or not applicable else
-                   "Этапы пройдены" if complete == applicable else "Ожидаем следующий этап")
-    fraction = f"{int(100 * complete / applicable + .5)}%" if applicable else "—"
-    journey = (f'<section class="journey" id="overview"><div class="journey-head"><div>'
-               f'<div class="eyebrow">Сейчас в проекте</div><h2>{escape(current)}</h2></div>'
-               f'<div><div class="progress-num">{fraction}</div><div class="metric-note">'
-               f'Пройдено этапов: {complete} из {applicable}.</div></div></div>'
-               f'<div class="rail" aria-hidden="true">{"".join(bars)}</div>'
-               f'<ol class="route" aria-label="Этапы проекта">{"".join(steps)}</ol></section>')
+        current = label("Этап ещё не указан" if not stages or not applicable else
+                        "Этапы пройдены" if complete == applicable else "Ожидаем следующий этап")
+    pct = int(100 * complete / applicable + .5) if applicable else None
+    waiting = state.get("waitingForUser") or {}
+    action = field(waiting, "question") if waiting else field(state, "nextAction", "Пока не определён")
+    checkpoint = field(state, "lastVerifiedCheckpoint", "Первый результат появится после проверки.")
+    progress_note = bilingual(f"Пройдено этапов: {complete} из {applicable}", f"Stages complete: {complete} of {applicable}")
+    clarification = state.get("clarifications") or {}
+    show_questions = waiting or any(key in stages and stages[key].get("status") in ACTIVE for key in ("source", "g1"))
+    question_progress = ""
+    if clarification.get("total") and show_questions:
+        answered, total = clarification["answered"], clarification["total"]
+        question_progress = (f'<div class="question-progress">{label("Уточнения")} · {answered} {label("из")} {total}'
+                             f'<progress value="{answered}" max="{total}"></progress></div>')
+    instrument = (f'<div class="console" id="overview"><section class="instrument"><div class="instrument-top">'
+                  f'<div class="dial" style="--angle:{(pct or 0)*3.6:.1f}deg"><div class="progress-num">'
+                  f'{str(pct)+"%" if pct is not None else "—"}</div></div><div><div class="eyebrow">{label("Сейчас в проекте")}</div>'
+                  f'<h2>{current}</h2><div class="metric-note">{progress_note}</div></div></div><div class="action-line">'
+                  f'<div class="metric-label">{label("Нужен ваш ответ" if waiting else "Следующий шаг")}</div><p class="next">{action}</p></div>'
+                  f'<div class="checkline"><div class="metric-label">{label("Уже подтверждено")}</div><p class="checkpoint">{checkpoint}</p></div>{question_progress}</section>'
+                  f'<section class="itinerary" id="stages"><h2>{label("Маршрут проекта")}</h2><ol class="route">{"".join(steps)}</ol></section></div>')
+    req, sec = state.get("requirements") or {}, state.get("security") or {}
+    confirmed = (f'{req.get("verified",0)} {label("из")} {req["total"]} · {int(req.get("verified",0)*100/req["total"]+.5)}%'
+                 if req.get("total") else label("Ещё не записаны"))
+    checks = (f'{sec.get("proved",0)} {label("из")} {sec["required"]}' if sec.get("required") else
+              label("Не требуются" if sec.get("status") == "NOT_APPLICABLE" else "Ещё не назначены"))
+    def metric(name, value, note):
+        return f'<section class="card"><div class="metric-label">{label(name)}</div><div class="metric-value compact">{value}</div><div class="metric-note">{label(note)}</div></section>'
+    tasks = state.get("tasks", [])
+    task_count = sum(phase(row.get("status"))[0] == "done" for row in tasks)
+    cards = ('<div class="dash-cards">'+metric("Подтверждённые требования", confirmed,
+             "Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата.")
+             +metric("Проверки безопасности", checks, "Здесь появятся проверки, например доступ к личным данным или хранение ключей.")
+             +metric("Задачи разработки", f'{task_count} {label("из")} {len(tasks)}' if tasks else label("План составляется"),
+                     "Завершённые задачи из текущего плана.")+'</div>')
+    statuses = {"VERIFIED":"Проверено", "IMPLEMENTED":"Реализовано", "DEFERRED":"Отложено", "DROPPED":"Снято", "PENDING":"Ожидает"}
+    requests = "".join(f'<div class="row"><span>{field(item,"title")}</span><span>{label(statuses.get(item["status"], phase(item["status"])[1]))}</span></div>' for item in req.get("items", []))
+    board = {}
+    for task in tasks:
+        kind, status = phase(task.get("status"))
+        kind = "doing" if kind == "some" else kind
+        board.setdefault(kind, []).append(f'<div class="work-item"><span class="task-id">{escape(str(task.get("id","")))}</span>'
+                                         f'<strong>{field(task,"title")}</strong><p>{label(status)}</p></div>')
+    lanes = "".join(f'<section class="board-lane"><h3>{label(name)}<small>{len(board[kind])}</small></h3>{"".join(board[kind])}</section>'
+                    for kind, name in [("doing","В работе"),("stopped","Требуют внимания"),("ahead","В очереди"),("done","Готово"),("skipped","Пропущено")] if kind in board)
+    board_html = f'<div class="task-board">{lanes}</div>' if lanes else f'<p class="card">{label("Задачи появятся после согласования плана.")}</p>'
     activity = state.get("stageActivity", [])
     measured = [row for row in activity if row["observedTokens"] is not None]
     peak = max([1] + [row["observedTokens"] for row in measured])
     spent, skills = [], {}
     for row in sorted(activity, key=lambda x: order.index(x["stageId"])):
-        title = escape(titles.get(row["stageId"], row["stageId"]))
-        tokens = row["observedTokens"]
+        title, tokens = titles[row["stageId"]], row["observedTokens"]
         if tokens is not None:
             amount = f"{tokens:,}".replace(",", " ")
-            spent.append(f'<div class="chart-row"><span>{title}</span><b>{amount}</b>'
-                         f'<div class="meter"><i style="width:{tokens*100/peak:.3f}%"></i></div></div>'
-                         )
+            spent.append(f'<div class="chart-row"><span>{title}</span><b>{amount}</b><div class="meter"><i style="width:{tokens*100/peak:.3f}%"></i></div></div>')
         for skill in row["skills"]:
-            skills.setdefault((skill["name"], skill.get("title") or skill["name"]), []).append(title + (f' × {skill["uses"]}' if skill["uses"] > 1 else ''))
-    listed = "".join(f'<div class="skill-item"><b>{escape(label)}</b><span class="metric-note">{" · ".join(places)}{(" · " + escape(name)) if label != name else ""}</span></div>'
-                     for (name, label), places in skills.items())
+            skills.setdefault((skill["name"],skill.get("title") or skill["name"]),[]).append(title+(f' × {skill["uses"]}' if skill["uses"]>1 else ''))
+    listed = "".join(f'<div class="skill-item"><b>{label(name)}</b><span class="metric-note">{" · ".join(places)} · {escape(slug)}</span></div>'
+                     for (slug,name),places in skills.items())
     usage = state.get("usage") or {}
-    total = usage.get("totalTokens") if usage.get("status") == "EXACT" else usage.get("observedTokens") if usage.get("status") == "PARTIAL" else None
-    run_note = ("Всего за запуск" if usage.get("status") == "EXACT" else "Учтено за запуск") + f": {total}. " if type(total) is int else ""
-    note = f'По этапам учтено {sum(row["observedTokens"] for row in measured)} токенов.' if measured else "Расход по этапам пока не измерен."
-    panels = (f'<div class="activity-grid" id="activity"><section class="card"><h2>Токены по этапам</h2>'
-              f'<p class="metric-note">{run_note}{note}</p>{"".join(spent)}</section><section class="card">'
-              f'<h2>Задействованные навыки</h2>{listed or "Пока нет записанных вызовов навыков."}</section></div>')
-    return journey, panels
-
-
-def render_summary(state: dict[str, Any]) -> str:
-    """Visible on first paint and in HTML viewers that disable scripts."""
-    title = escape(str(state.get("title") or "Прогресс проекта"))
-    question = (state.get("waitingForUser") or {}).get("question")
-    action = escape(str(question or state.get("nextAction") or "Пока не определён"))
-    checkpoint = escape(str(state.get("lastVerifiedCheckpoint") or "Первый результат появится после проверки."))
+    total_key = {"EXACT":"totalTokens","PARTIAL":"observedTokens"}.get(usage.get("status"))
+    total = usage.get(total_key)
+    note = (label("Всего за запуск:" if total_key=="totalTokens" else "Учтено за запуск:")+f" {total}. ") if type(total) is int else ""
+    note += (label("По этапам учтено")+f' {sum(row["observedTokens"] for row in measured)} '+label("токенов. Показаны этапы с замерами.")) if measured else label("Расход по этапам пока не измерен.")
+    panels = (f'<div class="activity-grid" id="activity"><section class="card"><h2>{label("Токены по этапам")}</h2>'
+              f'<p class="metric-note">{note}</p>{"".join(spent)}</section><section class="card">'
+              f'<h2>{label("Задействованные навыки")}</h2>{listed or label("Пока нет записанных вызовов навыков.")}</section></div>')
+    def row_item(name, value):
+        return f'<div class="row"><span>{label(name)}</span><span>{value}</span></div>'
+    auth = state.get("authority") or {}
+    auth_labels = {"localWrites":"Локальные изменения:", "designDocWrite":"DESIGN.md", "prototypeWrite":"Прототипы:",
+                   "gitHistory":"Git commit","gitRemote":"Git push","network":"Сеть:","secrets":"Секреты:",
+                   "deploy":"Deploy","browserInteraction":"Браузер:","localProcess":"Запуск процессов:"}
+    perm = "".join(row_item(name,label("Разрешено" if auth.get(key) else "Нет")) for key,name in auth_labels.items())
+    tests = state.get("tests") or {}
+    checks_rows = [row_item("Тесты",label("Ещё не запускались") if tests.get("status","PENDING")=="PENDING" and not (tests.get("passed") or tests.get("failed")) else f'{tests.get("passed",0)} {label("пройдено")} · {label("Ошибок:")} {tests.get("failed",0)}')]
+    for key,name in [("deliveryStatus","Готовность результата"),("verification","Техническая проверка"),("blindAcceptance","Независимая приёмка G4")]:
+        status=state.get(key) or "PENDING"
+        checks_rows.append(row_item(name,label(statuses.get(status,phase(status)[1]))))
     stamp = escape(str(state["stateIntegrity"]["snapshotUpdatedAt"]))
-    req, sec = state.get("requirements") or {}, state.get("security") or {}
-    confirmed = f'{req.get("verified", 0)} из {req["total"]} · {int(100 * req.get("verified", 0) / req["total"] + .5)}%' if req.get("total") else "Ещё не записаны"
-    checks = f'{sec.get("proved", 0)} из {sec["required"]}' if sec.get("required") else ("Не требуются" if sec.get("status") == "NOT_APPLICABLE" else "Ещё не назначены")
-    journey, activity = graphic_summary(state)
-    tasks = "".join('<div class="row"><span>'+escape(str(t.get("title") or t.get("id") or ""))+'</span><span>'+
-                    phase(str(t.get("status")))[1]+'</span></div>' for t in state.get("tasks", []))
-    requests = "".join('<div class="row"><span>'+escape(item["title"])+'</span><span>'+{"VERIFIED": "Проверено", "IMPLEMENTED": "Реализовано", "DEFERRED": "Отложено", "DROPPED": "Снято"}.get(item["status"], phase(item["status"])[1])+'</span></div>'
-                       for item in req.get("items", []))
-    return (f'<div class="header"><h1>{title}</h1><span class="projection-note">Сохранённый снимок · {stamp}</span></div>'
-            + journey + f'<div class="summary-strip"><section class="card next-card"><div class="metric-label">'
-            f'{"Нужен ваш ответ" if question else "Следующий шаг"}</div><p class="next">{action}</p></section>'
-            f'<section class="card"><div class="metric-label">Уже подтверждено</div><p>{checkpoint}</p></section></div>'
-            f'<div class="dash-cards"><section class="card"><div class="metric-label">Подтверждённые требования</div>'
-            f'<div class="metric-value compact">{escape(confirmed)}</div>То, что вы попросили сделать. Подтверждаем после проверки результата.</section>'
-            f'<section class="card"><div class="metric-label">Проверки безопасности</div><div class="metric-value compact">{escape(checks)}</div>'
-            f'Например, проверка доступа к личным данным или хранения ключей.</section></div>'
-            + ('<h2>Что вы попросили сделать</h2>'+requests if requests else "") + activity
-            + '<h2 id="build-flow">Ход работы</h2><div class="card">'+(tasks or "Задачи появятся после согласования плана.")+'</div>')
+    version = (' · <a href="https://github.com/GeneralAi360/matreshka-agent/commits/main/">'+label("Доступно обновление навыка")+'</a>') if (state.get("skillUpdate") or {}).get("status")=="AVAILABLE" else ""
+    return (f'<div class="header"><h1>{field(state,"title","Прогресс проекта")}</h1><small>{label("Сохранённый снимок")} · {stamp}{version}</small></div>'
+            + instrument + cards + (f'<section class="card"><h2>{label("Что вы попросили сделать")}</h2>{requests}</section>' if requests else '')
+            + f'<h2 id="build-flow" class="section-title">{label("Текущий план")}</h2>'+board_html+panels
+            + f'<section class="check-group" id="engineering"><h2>{label("Проверки и разрешения")}</h2>{"".join(checks_rows)}<h3>{label("Разрешения")}</h3>{perm}</section>')
 
 
 def embed_snapshot(html: str, state: dict[str, Any]) -> str:
@@ -654,6 +729,21 @@ def self_test() -> int:
             checks.append(("graphic offline stage and usage", 'class="chart-row"' in summary and 'aria-current="step"' in summary))
             checks.append(("human readable skill", "Подготовка спецификации" in summary))
             checks.append(("no event IDs in export", "span1" not in summary))
+        for label, change in [
+            ("clarification count rejected", {"clarifications":{"answered":4,"total":3}}),
+            ("unverified release notice rejected", {"skillUpdate":{"status":"AVAILABLE"}}),
+            ("diverged revision rejected", {"skillUpdate":{"status":"AVAILABLE","relation":"diverged",
+              "installedRevision":"1"*40,"upstreamRevision":"2"*40,"checkedAt":"2026-12-07T12:00:00Z"}}),
+        ]:
+            try:
+                normalize_and_validate({**base_state(), **change})
+            except StateError:
+                checks.append((label, True))
+            else:
+                checks.append((label, False))
+        offline = render_summary(normalized)
+        checks.append(("always visible checks", 'id="engineering"' in offline and "<details" not in offline))
+        checks.append(("offline English timeline", "Project timeline" in offline and "Текущий план" in offline))
         broken = base_state()
         broken["stages"][2] = {
             "id": "plan",
