@@ -25,6 +25,7 @@ already granted to the controller.  It grants no authority of its own.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -45,6 +46,14 @@ SUMMARY_START = "<!--MATRESHKA_SUMMARY_START-->"
 SUMMARY_END = "<!--MATRESHKA_SUMMARY_END-->"
 ASSIGNMENT = "window.MATRESHKA_RUN_STATE"
 SNAPSHOT_ASSIGNMENT = "window.MATRESHKA_RUN_STATE_SNAPSHOT"
+
+TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to-end"
+            / "assets" / "dashboard-template.html")
+# Fingerprints of the unmodified legacy templates outside the two generated blocks.
+LEGACY_LAYOUTS = {
+    "ebf1b9e4ece6ce9bd484a73527d9bb9541a4c57c0b9a2efa5c09922555490764",
+    "1690a7025fcec526c1f19d000a2a74ddffef687fc68584f193ef3811be310eeb",
+}
 
 DEFAULT_STAGE_ORDER = [
     "source",
@@ -214,6 +223,35 @@ def normalize_and_validate(state: dict[str, Any]) -> tuple[dict[str, Any], list[
         if stage_id not in order:
             warnings.append(f"stage {stage_id} is not declared in stageOrder")
 
+    waiting = data.get("waitingForUser")
+    if waiting is not None and (not isinstance(waiting, dict) or not isinstance(waiting.get("question"), str)
+                                or not waiting["question"].strip()):
+        raise StateError("waitingForUser requires a question")
+    # Catch contradictory completion claims before replacing the last valid view.
+    # The controller still owns the evidence and decides whether to close the run.
+    if data.get("deliveryStatus") == "COMPLETE":
+        if waiting:
+            raise StateError("COMPLETE conflicts with a pending user decision")
+        passed = {"PASS", "VERIFIED", "APPROVED", "COMPLETE"}
+        for key in ("verification", "blindAcceptance"):
+            if not isinstance(data.get(key), str) or data[key] not in passed:
+                raise StateError(f"COMPLETE requires successful {key}")
+        for gate in ("g1", "g2", "g4"):
+            if by_id.get(gate, {}).get("status") not in passed:
+                raise StateError(f"COMPLETE requires successful {gate}")
+        if not any(by_id.get(gate, {}).get("status") in passed for gate in ("plan", "g3")):
+            raise StateError("COMPLETE requires successful plan/G3")
+        for stage in stages:
+            if stage["id"] != "finish" and stage["status"] not in passed | {"SKIPPED", "NOT_APPLICABLE"}:
+                raise StateError("COMPLETE conflicts with an unfinished stage")
+        tasks = data.get("tasks", [])
+        if not isinstance(tasks, list) or any(
+            not isinstance(t, dict) or not isinstance(t.get("status"), str)
+            or t["status"] not in passed | {"SKIPPED", "NOT_APPLICABLE"}
+            for t in tasks
+        ):
+            raise StateError("COMPLETE conflicts with unfinished tasks")
+
     concurrency = allowed_pairs(data)
     active = [stage for stage in stages if stage.get("status") in ACTIVE]
     if len(active) > 1:
@@ -299,12 +337,16 @@ def render_summary(state: dict[str, Any]) -> str:
     title = escape(str(state.get("title") or "Прогресс проекта"))
     checkpoint = escape(str(state.get("lastVerifiedCheckpoint") or "Пока нет"))
     next_action = escape(str(state.get("nextAction") or "Пока не указано"))
+    waiting = state.get("waitingForUser")
+    step_label = "Нужен ваш ответ" if waiting else "Следующий шаг"
+    if waiting:
+        next_action = escape(waiting["question"])
     stamp = escape(str(state["stateIntegrity"]["snapshotUpdatedAt"]))
     return (
         f'<section class="summary"><div class="brand">Matreshka Agent</div><h1>{title}</h1>'
         f'<p class="muted">Сохранённый снимок · {stamp}</p><p>{progress}</p>{current}'
-        f'<div class="metric-label">Последняя подтверждённая точка</div><p>{checkpoint}</p>'
-        f'<div class="metric-label">Следующее действие</div><p class="next">{next_action}</p></section>'
+        f'<div class="metric-label">{step_label}</div><p class="next">{next_action}</p><hr>'
+        f'<div class="metric-label">Уже подтверждено</div><p>{checkpoint}</p></section>'
     )
 
 
@@ -347,6 +389,13 @@ def sync(run_dir: Path) -> tuple[list[str], dict[str, Any]]:
         html = html_path.read_text(encoding="utf-8")
     except OSError as exc:
         raise StateError(f"cannot read {html_path}: {exc}") from exc
+    layout = re.sub(
+        rf"{re.escape(SUMMARY_START)}.*?{re.escape(SUMMARY_END)}|"
+        rf"{re.escape(SNAPSHOT_START)}.*?{re.escape(SNAPSHOT_END)}",
+        "", html, flags=re.DOTALL,
+    )
+    if hashlib.sha256(layout.encode("utf-8")).hexdigest() in LEGACY_LAYOUTS and TEMPLATE.is_file():
+        html = TEMPLATE.read_text(encoding="utf-8")
     next_html = embed_snapshot(html, normalized)
 
     # Both prospective contents are built before either replace. Validation
@@ -391,8 +440,7 @@ def self_test() -> int:
     )
 
     checks: list[tuple[str, bool]] = []
-    template = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to-end"
-                / "assets" / "dashboard-template.html").read_text(encoding="utf-8")
+    template = TEMPLATE.read_text(encoding="utf-8")
     with TemporaryDirectory() as tmp:
         run = Path(tmp)
         state_path = run / STATE_FILE
@@ -422,6 +470,26 @@ def self_test() -> int:
             checks.append((f"{layout} readable next action", "Уточнить аудиторию" in summary))
             checks.append((f"{layout} escaped title", "Клуб &lt;друзей&gt; &amp; команда" in summary))
             checks.append((f"{layout} repeatable snapshot", embed_snapshot(first, normalized) == first))
+
+        done = {**base_state(), "deliveryStatus": "COMPLETE", "verification": "VERIFIED",
+                "blindAcceptance": "PASS", "tasks": [{"status": "COMPLETE"}],
+                "stageOrder": ["g1", "g2", "plan", "g4"],
+                "stages": [{"id": g, "status": "PASS"} for g in ("g1", "g2", "plan", "g4")]}
+        for label, update in (
+            ("missing acceptance", {"blindAcceptance": None}),
+            ("failed verification", {"verification": "FAIL"}),
+            ("unfinished task", {"tasks": [{"status": "IN_PROGRESS"}]}),
+            ("missing gates", {"stages": []}),
+            ("pending user decision", {"waitingForUser": {"question": "Дата?"}}),
+            ("failed G2", {"stages": [{**g, "status": "FAIL"} if g["id"] == "g2" else g for g in done["stages"]]}),
+        ):
+            try:
+                normalize_and_validate({**done, **update})
+            except StateError:
+                checks.append((label, True))
+            else:
+                checks.append((label, False))
+        checks.append(("delivery allowed without Git", normalize_and_validate(done)[0]["deliveryStatus"] == "COMPLETE"))
 
         broken = base_state()
         broken["stages"][2] = {

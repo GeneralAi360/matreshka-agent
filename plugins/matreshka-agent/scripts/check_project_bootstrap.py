@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Read-only structural check of a project's declared bootstrap map.
 
-No commands, providers, environment variables or recursive project scans.
+The optional --check-git probes ignore rules and tracked names. No project commands or real dotenv values.
 Exit 0 means structural consistency only, NEVER runtime verification.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
+import subprocess
 import stat
 import sys
 from pathlib import Path, PurePosixPath
@@ -16,6 +19,17 @@ sys.dont_write_bytecode = True
 PROFILES = {"split", "fullstack", "managed", "backend", "static"}
 STATUSES = {"PLANNED", "NOT_RUN", "BLOCKED", "PASSED", "FAILED", "NOT_APPLICABLE"}
 LAYERS = {"unit", "component", "api", "integration", "access", "browser", "visual", "build"}
+
+
+EXAMPLES = {".env.example", ".env.sample", ".env.template"}
+PRIVATE_NAMES = {".envrc", ".npmrc", ".pypirc", ".netrc", "credentials.json", "service-account.json",
+                 "id_rsa", "id_ed25519", "master.key"}
+
+
+def private_name(name):
+    name = name.lower()
+    return ((name.startswith(".env") and name not in EXAMPLES)
+            or name in PRIVATE_NAMES or name.endswith((".pem", ".key", ".p12", ".pfx")))
 
 
 def safe_path(root: Path, value: str) -> Path:
@@ -27,9 +41,7 @@ def safe_path(root: Path, value: str) -> Path:
         raise ValueError("path")
     for part in parts:
         name = part.lower()
-        if ((name.startswith(".env") and name != ".env.example")
-                or name in {".git", ".ssh", ".aws", "credentials", "id_rsa", "id_ed25519"}
-                or name.endswith((".pem", ".key", ".p12", ".pfx"))):
+        if private_name(name) or name in {".git", ".ssh", ".aws", "credentials"}:
             raise ValueError("sensitive-path")
     path = root
     for part in parts:
@@ -49,10 +61,90 @@ def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def validate(project: Path, manifest: str = "docs/bootstrap.json") -> dict:
+def check_configuration(root, config, errors):
+    if not isinstance(config, dict) or set(config) != {"mode", "examples"}:
+        raise ValueError("configuration")
+    examples = config["examples"]
+    if config["mode"] not in ("none", "dotenv", "external") or not isinstance(examples, list):
+        raise ValueError("configuration")
+    if (config["mode"] == "dotenv") != bool(examples):
+        errors.append("configuration:examples")
+    paths = []
+    for item in examples:
+        path = safe_path(root, item)
+        if path.name not in EXAMPLES or not path.is_file() or path.stat().st_size > 65536:
+            errors.append("configuration:example-file")
+            continue
+        paths.append(path)
+        names = set()
+        for line in path.read_text(encoding="utf-8-sig").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            match = re.fullmatch(r"(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)", line)
+            if not match:
+                errors.append("configuration:example-syntax")
+                break
+            name, value = match.groups()
+            if name in names:
+                errors.append("configuration:duplicate-name")
+            names.add(name)
+            sensitive = re.search(r"(?:^|_)(?:PASSWORD|PASSWD|TOKEN|SECRET|PRIVATE_KEY|API_KEY|SERVICE_ROLE_KEY|DATABASE_URL)(?:_|$)", name.upper())
+            if sensitive and value.strip() not in ("", "''", '""'):
+                errors.append("configuration:nonempty-sensitive-default")
+            if sensitive and name.startswith(("NEXT_PUBLIC_", "VITE_", "REACT_APP_")):
+                errors.append("configuration:public-sensitive-name")
+        if not names:
+            errors.append("configuration:empty-example")
+    return paths
+
+
+def check_git_env(root, folders, examples, errors):
+    def git(*args, input_data=None):
+        return subprocess.run(["git", "-C", str(root), "-c", "core.excludesFile=" + os.devnull, *args],
+                              input=input_data, capture_output=True, timeout=10)
+
+    try:
+        top = git("rev-parse", "--show-toplevel")
+        if top.returncode:
+            return "UNAVAILABLE"
+        scoped = git("ls-files", "--cached", "-z", "--", ".")
+        if scoped.returncode:
+            return "UNAVAILABLE"
+        # Inspect basenames only. A tracked public registry config or certificate
+        # can be intentional; flag dotenv/clearly private filenames, not its values.
+        tracked = [Path(item.decode("utf-8", "surrogateescape")).name.lower()
+                   for item in scoped.stdout.split(b"\0") if item]
+        if any(private_name(n) and (n.startswith(".env") or n in {"credentials.json", "service-account.json",
+                   "id_rsa", "id_ed25519", ".pypirc", ".netrc", "master.key"} or n.endswith((".p12", ".pfx", ".key"))) for n in tracked):
+            errors.append("git:tracked-private-config")
+        candidates = [os.fsencode((folder / name).relative_to(root).as_posix())
+                      for folder in sorted(folders)
+                      for name in (".env", ".env.local", ".env.test", ".env.production", ".env.development.local")]
+        probe = git("check-ignore", "--no-index", "-v", "-z", "--non-matching", "--stdin",
+                    input_data=b"\0".join(candidates) + b"\0")
+        fields = probe.stdout.split(b"\0")
+        if probe.returncode not in (0, 1) or len(fields) != 4 * len(candidates) + 1:
+            errors.append("git:ignore-check-failed")
+        else:
+            # The winning rule must be positive and travel with the checkout.
+            for index in range(0, len(fields) - 1, 4):
+                source, pattern = fields[index], fields[index + 2]
+                if source.split(b"/")[-1] != b".gitignore" or pattern.startswith(b"!"):
+                    errors.append("git:env-not-ignored")
+                    break
+        for path in examples:
+            if git("check-ignore", "--no-index", "-q", "--", path.relative_to(root).as_posix()).returncode != 1:
+                errors.append("git:example-not-trackable")
+        return "ISSUES" if any(e.startswith("git:") for e in errors) else "CHECKED"
+    except (OSError, subprocess.TimeoutExpired):
+        return "UNAVAILABLE"
+
+
+def validate(project: Path, manifest: str = "docs/bootstrap.json", check_git: bool = False) -> dict:
     errors = []
     root = project.resolve()
-    result = {"status": "INVALID", "runtime": "NOT_VERIFIED", "errors": errors}
+    result = {"status": "INVALID", "runtime": "NOT_VERIFIED", "configuration": "NOT_DECLARED", "git_env_checks": "NOT_CHECKED", "errors": errors}
 
     def exists(value, label, directory=False):
         try:
@@ -71,7 +163,7 @@ def validate(project: Path, manifest: str = "docs/bootstrap.json") -> dict:
         if path.suffix.lower() != ".json":
             raise ValueError("manifest-extension")
         data = read_json(path)
-        if not isinstance(data, dict) or data.get("schema_version") != 1:
+        if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] not in (1, 2):
             raise ValueError("schema_version")
         profile = data.get("profile")
         if not isinstance(profile, str) or profile not in PROFILES:
@@ -118,6 +210,29 @@ def validate(project: Path, manifest: str = "docs/bootstrap.json") -> dict:
                         errors.remove("missing:" + kind + str(i))
                 else:
                     exists(name, kind + str(i), directory=True)
+        if profile == "split" and areas.get("frontend") and areas.get("backend"):
+            for front in areas["frontend"]:
+                for back in areas["backend"]:
+                    a, b = safe_path(root, front), safe_path(root, back)
+                    if a.is_relative_to(b) or b.is_relative_to(a):
+                        errors.append("areas:split-overlap")
+        examples = []
+        if data["schema_version"] == 2 or "configuration" in data:
+            examples = check_configuration(root, data.get("configuration"), errors)
+            result["configuration"] = "INVALID" if any(e.startswith("configuration:") for e in errors) else "DECLARED"
+        if check_git:
+            folders = {root, *(p.parent for p in examples)}
+            for paths in areas.values():
+                for name in paths:
+                    path = safe_path(root, name)
+                    if path.is_dir():
+                        folders.add(path)
+            result["git_env_checks"] = check_git_env(root, folders, examples, errors)
+        if data["schema_version"] == 2:
+            ignore = safe_path(root, ".gitignore")
+            if not ignore.is_file() and result["git_env_checks"] != "CHECKED":
+                errors.append("configuration:missing-ignore-rules")
+                result["configuration"] = "INVALID"
         normalized_migrations = []
         for i, name in enumerate(migrations):
             p = exists(name, "migration-" + str(i), directory=True)
@@ -184,8 +299,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, required=True)
     parser.add_argument("--manifest", default="docs/bootstrap.json")
+    parser.add_argument("--check-git", action="store_true", help="Check Git ignore behavior and tracked names without writing")
     args = parser.parse_args()
-    result = validate(args.project, args.manifest)
+    result = validate(args.project, args.manifest, args.check_git)
     print(json.dumps(result, ensure_ascii=True))
     return 0 if result["status"] == "STRUCTURE_VALID" else 1
 

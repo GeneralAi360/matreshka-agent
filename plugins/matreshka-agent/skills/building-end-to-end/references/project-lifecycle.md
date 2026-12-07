@@ -49,6 +49,8 @@ Use host-provided selectable answers when available and suitable; otherwise prin
 
 Do not write fake package manifests, test results or executable setup commands before the stack/tooling is resolved. Empty folders are not a working application. Where Git must retain a planned empty directory, use a short purpose README or the repository's placeholder convention, not dummy product code.
 
+Before product implementation, apply [startup-configuration.md](startup-configuration.md) to the selected tree and config owners. Check scaffold boundaries and dotenv/ignore behavior at bootstrap and on adoption; surface outstanding checks in the first handoff.
+
 ## Proportional structure and tests
 
 Use [project-layouts.md](project-layouts.md) as the single profile/path contract and [testing-bootstrap.md](testing-bootstrap.md) for stage-by-stage checks. New split applications normally use `apps/frontend/` and `apps/backend/`; integrated fullstack maps actual client/server modules; managed services, backend-only and static sites have proportional profiles. Existing projects keep their paths.

@@ -171,6 +171,7 @@ window.MATRESHKA_RUN_STATE = {
   "verification": "PENDING",
   "blindAcceptance": "PENDING",
   "lastVerifiedCheckpoint": null,
+  "waitingForUser": null,
   "nextAction": "{{NEXT_ACTION}}",
   "updatedAt": "{{TIMESTAMP_ISO8601}}"
 };

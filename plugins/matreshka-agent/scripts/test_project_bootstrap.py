@@ -20,6 +20,7 @@ class BootstrapTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
+        self.write(".gitignore", ".env\n.env.*\n!.env.example\n")
         self.assertTrue(CHECKER.is_file(), "bootstrap checker is not implemented")
         spec = importlib.util.spec_from_file_location("bootstrap_check", CHECKER)
         self.module = importlib.util.module_from_spec(spec)
@@ -187,6 +188,65 @@ class BootstrapTests(unittest.TestCase):
             self.write("docs/bootstrap.json", json.dumps(value))
             r = self.module.validate(self.root, "docs/bootstrap.json")
             self.assertEqual(r["status"], "INVALID")
+
+    def test_v2_static_and_external_need_no_dotenv(self):
+        self.data.update(schema_version=2, profile="static", areas={"frontend": ["apps/frontend"]},
+                         checks=self.data["checks"][:1], migration_roots=[])
+        for mode in ("none", "external"):
+            self.data["configuration"] = {"mode": mode, "examples": []}
+            self.assertEqual(self.result()["errors"], [])
+            self.assertFalse((self.root / ".env").exists())
+        del self.data["configuration"]
+        self.assertEqual(self.result()["status"], "INVALID")
+
+    def test_split_rejects_overlapping_areas(self):
+        for path in ["apps/frontend", "apps", "apps/frontend/api"]:
+            (self.root / path).mkdir(exist_ok=True, parents=True)
+            self.data["areas"]["backend"] = [path]
+            self.assertIn("areas:split-overlap", self.result()["errors"])
+
+    def test_v2_examples_names_and_safe_defaults(self):
+        path = "apps/backend/.env.example"
+        self.data.update(schema_version=2, configuration={"mode": "dotenv", "examples": [path]})
+        self.write(path, "DATABASE_URL=\nPORT=3000\n")
+        self.assertEqual(self.result()["errors"], [])
+        self.write(path, "NEXT_PUBLIC_SERVICE_ROLE_KEY=fixture-value\n")
+        result = self.result()
+        self.assertIn("configuration:public-sensitive-name", result["errors"])
+        self.assertIn("configuration:nonempty-sensitive-default", result["errors"])
+        self.assertNotIn("fixture-value", str(result))
+        self.data["configuration"]["examples"] = ["apps/backend/.env.local"]
+        self.assertEqual(self.result()["status"], "INVALID")
+
+    def test_git_probes_real_rules_in_nested_app_and_tracked_env(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        path = "apps/backend/.env.example"
+        self.data.update(schema_version=2, configuration={"mode": "dotenv", "examples": [path]})
+        self.write(path, "API_KEY=\n")
+        self.write(".gitignore", ".env\n.env.*\n!.env.example\n")
+        self.result()
+        def check():
+            return self.module.validate(self.root, check_git=True)
+        self.assertEqual(check()["git_env_checks"], "CHECKED")
+        self.write("apps/backend/.gitignore", "!.env.production\n.env.example\n")
+        self.assertIn("git:env-not-ignored", check()["errors"])
+        self.assertIn("git:example-not-trackable", check()["errors"])
+        self.write("apps/backend/.env.local", "PRIVATE=fixture-value")
+        subprocess.run(["git", "-C", str(self.root), "add", "-f", "apps/backend/.env.local"], check=True)
+        r = check()
+        self.assertIn("git:tracked-private-config", r["errors"])
+        self.assertNotIn("fixture-value", str(r))
+
+    def test_personal_ignore_rules_do_not_protect_a_new_clone(self):
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        self.write(".gitignore", "# shared project rules\n")
+        self.write("personal-excludes", ".env\n.env.*\n")
+        subprocess.run(["git", "-C", str(self.root), "config", "core.excludesFile",
+                        str(self.root / "personal-excludes")], check=True)
+        self.result()
+        self.assertIn("git:env-not-ignored", self.module.validate(self.root, check_git=True)["errors"])
+        self.write(".git/info/exclude", ".env\n.env.*\n")
+        self.assertIn("git:env-not-ignored", self.module.validate(self.root, check_git=True)["errors"])
 
     def test_cli_exit_and_read_only_repeatability(self):
         self.result()

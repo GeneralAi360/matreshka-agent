@@ -1,6 +1,6 @@
 # Specification-driven project bootstrap
 
-Use with [project-lifecycle.md](project-lifecycle.md). The controller owns writes/gates; directories do not prove runtime behavior.
+See [project-lifecycle.md](project-lifecycle.md) for controller-owned writes and gates.
 
 ## Resolve independent decisions
 
@@ -54,7 +54,7 @@ Create applicable directories and genuine stack configurations, never success-on
 
 ## Bootstrap map contract
 
-`schema_version: 1`; `profile` from the table. Required `documents` maps architecture/testing/local_development roles to existing documents, including adopted equivalents; `source` equals its architecture path. `decisions` describes frontend/backend/database/hosting independently. `areas` maps frontend/backend/data to actual paths; a managed backend may reference its contract document. `migration_roots` lists each canonical root once. `files` lists outputs including README, AGENTS and applicable lifecycle artifacts. Paths are relative, without traversal, symlinks or secrets; never list real env files.
+`schema_version: 2`; see the lifecycle config contract. Required `documents` maps architecture/testing/local_development roles to existing documents, including adopted equivalents; `source` equals its architecture path. `decisions` describes frontend/backend/database/hosting independently. `areas` maps frontend/backend/data to actual paths; a managed backend may reference its contract document. `migration_roots` lists each canonical root once. `files` lists outputs including README, AGENTS and applicable lifecycle artifacts. Use relative paths without traversal, links or secrets.
 
 `checks` rows have unique ID, area owner, layer, scenario, cwd, command argument array, command-source path, prerequisites, safe target label, status and reason. Empty command + reason represents an unresolved runner; never executable success. Layers: unit/component/api/integration/access/browser/visual/build. Statuses: PLANNED/NOT_RUN/BLOCKED/PASSED/FAILED/NOT_APPLICABLE. These are map row labels; translate to existing ledger enums without changing its schema. A frontend has a browser row; a backend has unit and integration rows, using reasoned NOT_APPLICABLE where legitimately unnecessary. For backend-only API E2E, use the integration/API layer, never pretend a browser exists.
 

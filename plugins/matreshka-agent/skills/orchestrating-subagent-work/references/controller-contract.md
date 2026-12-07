@@ -278,7 +278,7 @@ Treat file count as warning, not verdict. Split when task mixes independent acce
 | Important | acceptance/correctness/source narrowing/interface drift/design drift/accessibility/policy failure blocking completion | one consolidated fixer wave |
 | Minor | real non-blocking improvement | record, do not expand task |
 
-A finding needs location, violated requirement/contract, evidence, and minimal correction boundary. Unresolved Important/Critical after one wave => stop/rescope/user decision.
+A finding needs location, violated requirement/contract, evidence, and minimal correction boundary. Unresolved Important/Critical after one wave => stop/rescope/user decision. Persist the task identity, consumed repair wave and blocking cause in the controller ledger before redispatch; recover them after compaction. Renaming a ticket, opening a new thread or restarting a session cannot reset its budget. Classify a missing runtime/credential/port separately from a product defect; repeat the affected check only after its prerequisite changes.
 
 ## Status rules
 
