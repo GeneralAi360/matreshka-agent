@@ -32,7 +32,7 @@ Only when exact run-state paths are writable may controller create:
 .matreshka/runs/<run-id>/dashboard.html
 ```
 
-Copy the packaged HTML and initialize state from the packaged state template. The HTML body/layout is immutable after copy **except** the machine-owned visible summary (between `<!--MATRESHKA_SUMMARY_START-->` and `<!--MATRESHKA_SUMMARY_END-->`) and the script snapshot delimited by:
+The dashboard uses the Matreshka Agent visual identity. The package synchronizer may upgrade an exact, unmodified prior packaged layout while retaining run data and leaving customized layouts intact. For a new run copy the packaged HTML and initialize state from the packaged state template. The HTML body/layout is immutable after copy **except** the machine-owned visible summary (between `<!--MATRESHKA_SUMMARY_START-->` and `<!--MATRESHKA_SUMMARY_END-->`) and the script snapshot delimited by:
 
 ```text
 /*MATRESHKA_SNAPSHOT_START*/
@@ -273,6 +273,10 @@ Dashboard must remain readable at desktop/mobile widths without overlap:
 - hierarchy: progress -> metrics -> stages -> Project Intelligence -> Design/UX -> task flow -> verification/authority -> checkpoint/next action.
 
 Dashboard remains dependency-free.
+
+## Waiting for an answer and completion
+
+When the controller actually asks a gating question, project `waitingForUser: {"question": "..."}` in the user’s language. Clear it to null as soon as the answer is reconciled; recover it from the ledger on resume. Show the same question in the embedded view, tab title and saved summary. A next action alone does not imply waiting. Never include a credential value. COMPLETE needs affirmative technical and blind acceptance, G1, G2, plan/G3, G4 and no unfinished product stage/task or pending question. Preserve the prior snapshot on contradictory input. Git publication remains separate.
 
 ## Update events
 
