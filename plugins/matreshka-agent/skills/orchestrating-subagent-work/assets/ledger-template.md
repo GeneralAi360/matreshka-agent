@@ -46,6 +46,8 @@
 - Wall-clock elapsed: `{{ELAPSED_SECONDS_OR_NONE}}`
 - Implementation/fix/reverify elapsed: `{{IMPLEMENTATION_SECONDS_OR_NONE}}`
 - Timing source/limitations: {{TIMING_SOURCE_OR_LIMITATION}}
+- Stage activity source, current stage and last captured event identity: {{SOURCE_STAGE_EVENT_OR_UNAVAILABLE}}
+- Actually invoked skills by stage: {{SKILL_IDS_OR_NONE_RECORDED}}
 - Token usage status: `{{EXACT_PARTIAL_UNAVAILABLE}}`
 - Total tokens: `{{TOTAL_TOKENS_OR_NONE}}`
 - Observed partial tokens: `{{OBSERVED_TOKENS_OR_NONE}}`

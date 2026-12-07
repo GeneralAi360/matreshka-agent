@@ -8,6 +8,8 @@ All notable changes to Matreshka Agent are recorded here.
 
 ### Added
 
+- Added an accessible stage timeline, observed per-stage token chart, actual skill invocations, readable requirements and safety checks, offline branding and developer attribution. The recorder supports delivered OpenAI/Anthropic usage and exclusive Codex thread-counter differences.
+
 - Check config ownership, split roots, safe examples and optional read-only Git probes at bootstrap. Guard completed projections against unfinished gates, tasks and pending decisions.
 
 - Updated dashboard identity and [brand guidelines](https://github.com/GeneralAi360/matreshka-agent/blob/main/DESIGN.md). The requirements metric now distinguishes an empty brief from zero confirmed requirements.
