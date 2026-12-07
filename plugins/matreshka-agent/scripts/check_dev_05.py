@@ -806,7 +806,7 @@ def check_dashboard_contract(plugin_root: Path, failures: list[str]) -> None:
         "Карта проекта",
         "Причина проверки",
         "Следующая проверка",
-        "Снимок контекста",
+        "Дата проверки контекста",
         "Дашборд ничего не меняет сам",
         'href="#context-optimization"',
     ):
