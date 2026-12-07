@@ -63,27 +63,13 @@ In `docs/testing.md`, record each relevant boundary, expected proof, command/cwd
 
 ## Capability audit and skill routing
 
-Always perform and report a read-only availability audit for these five requested integrations during onboarding. Also offer the menu action **Проверить навыки и инструменты** to repeat it. Audit does not mean install or invoke every capability.
+Проверь доступность встроенных навыков «Матрёшки», файлов проекта и нужных средств среды. Кнопка «Проверить навыки и инструменты» повторяет проверку в режиме чтения; она ничего не устанавливает.
 
-Record separate dimensions in `docs/capabilities.md`: name, intended use, exact discovered skill path/resource and identity, tools exposed by host, project configuration evidence, connectivity (`NOT_CHECKED` unless actually tested), missing requirement and next step. A title match does not prove source identity. Revalidate stale paths before invocation. Never infer credentials, read env values, run login/npx/install, or contact a provider merely to check availability.
-
-| Capability | Condition and limits |
-| --- | --- |
-| Context7 | Use its actual discovered documentation tools for version-specific library/API work when available; it may be a tool without a skill. If unavailable, use official primary docs through an authorized retrieval path and disclose fallback. Do not confuse it with Context Optimizer |
-| shadcn/ui | Read the resolved shadcn skill for work on shadcn components in a selected shadcn project. Distinguish local instructions, registry tools and project `components.json`; none proves the others. Do not initialize or install during discovery. Reference: https://github.com/shadcn-ui/ui |
-| 21st.dev | Use the discovered capability appropriate to the request: component inspiration/retrieval, team-registry install, or publish are different operations. A `21st-registry` skill is not proof of a component search tool. Installation and publication require their own authorized scope; never infer either from discovery |
-| Impeccable | Preferred available design aid for creating a missing design or improving an interface when selected by the user/workflow. Read the actual qualified SKILL.md and applicable references before using it; its prerequisites are not an install authorization |
-| Anthropic frontend-design | Source-qualified UI design/implementation aid when selected and applicable; use as disclosed fallback when Impeccable is unavailable. Verify identity rather than equating any same-named skill with upstream. Reference: https://github.com/anthropics/skills/tree/main/skills/frontend-design |
-
-List all five audit rows even when absent, with honest `NOT_FOUND`/`NOT_CHECKED`/`NOT_APPLICABLE` values in the appropriate dimension. Required routing in AGENTS means “read/use the qualified skill when its condition holds”, never “install and run all five”. Missing external aids do not block a project if the bundled design workflow/official documentation can satisfy it. If the user explicitly requires an unavailable capability, disclose the gap and resolve that requirement before dependent work.
+Record the capability, intended use, available tools, project configuration evidence and connectivity in `docs/capabilities.md`. Mark missing capabilities explicitly. Use official version-specific documentation where needed. Do not read secrets, install tools, log in, or contact a provider merely to check availability.
 
 ## Existing design or new design
 
-After repository recon, always resolve **Есть готовый дизайн?** as an onboarding decision. If prior user input or a current accepted design already answers it, summarize the evidence rather than asking again. Otherwise in Interview/Assisted offer: **Есть макет/ссылка**, **Создать дизайн с Impeccable (если доступен)**, **Предложить варианты**. Ask one material question at a time. Full Auto records existing-design evidence or absence, shows the creation option and may choose a reversible direction within delegated scope without inventing brand facts.
-
-Existing design: inspect the authorized reference, preserve accepted visual language, and reconcile the single root `DESIGN.md`. No design: offer creation, qualify the available Impeccable skill, and route it through Matreshka's design engineer. When absent, disclose the fallback to qualified frontend-design or bundled Design Intelligence. No silent tool installation and no calling an external autopilot/controller.
-
-If the selected Impeccable version requires `PRODUCT.md`, populate it from confirmed product context within existing documentation scope, link to that context for overlapping facts, and satisfy its actual context-loader/register prerequisites. Do not treat an empty scaffold as design readiness. Do not load every external skill for discovery alone.
+After repository recon, resolve **Есть готовый дизайн?**. In Interview/Assisted offer: **Есть макет/ссылка**, **Создать дизайн встроенным навыком**, **Предложить варианты**. Reuse accepted evidence and ask only one material question at a time. Full Auto only chooses reversible options within the delegated scope. Inspect an authorized reference only when the user supplies or approves it. Use Matreshka’s bundled design engineer for new designs and maintain one root `DESIGN.md`. No third-party plugin is required.
 
 The controller retains design identity, acceptance and permissions. The result is root `DESIGN.md`: users and key flows, resolved product locale, chosen direction/reference, tokens, typography, layout/responsive rules, components/states, accessibility/motion and verification expectations. Separate proposed assumptions from accepted decisions. Drafts must not be frozen as accepted; before dependent UI implementation, reconcile acceptance through the existing interaction-mode/design gates. When writes are unavailable, return `DESIGN_READY_TO_SAVE` with exact path, not a claim of persistence.
 

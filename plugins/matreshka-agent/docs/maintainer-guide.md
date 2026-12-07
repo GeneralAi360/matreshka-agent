@@ -14,7 +14,7 @@ $matreshka-agent:building-end-to-end
 
 Меню обязательно при новом запуске и начале сессии, включая запрос с готовой целью. `Интервью` / `онбординг` выбирают `interview`; выбранный режим не нужно подтверждать повторно. `assisted` уточняет существенные решения и самостоятельно выполняет обычные обратимые шаги в пределах задачи.
 
-[Project lifecycle](../skills/building-end-to-end/references/project-lifecycle.md) определяет обязательную подготовку структуры по стеку, `AGENTS.md` с проверенными путями/условиями применения навыков, Feedback, checkpoint и dashboard уже с онбординга. Для UI обязателен вопрос о готовом дизайне (если ответ ещё неизвестен), предложение создания и результат в корневом `DESIGN.md`. Проверяются Context7, shadcn/ui, 21st.dev, Impeccable и Anthropic frontend-design без автоматической установки.
+[Project lifecycle](../skills/building-end-to-end/references/project-lifecycle.md) определяет обязательную подготовку структуры по стеку, `AGENTS.md` с проверенными путями/условиями применения навыков, Feedback, checkpoint и dashboard уже с онбординга. Для UI обязателен вопрос о готовом дизайне (если ответ ещё неизвестен), предложение создания и результат в корневом `DESIGN.md`. Проверяется доступность встроенных навыков и средств среды без автоматической установки.
 
 Команды **начать сессию** и **завершайте сессию** восстанавливают или сохраняют точку работы, применимый Feedback и dashboard. Завершение сессии не означает завершение продукта. При запрете записи показываются точные несохранённые артефакты. Подсказки присутствуют в `default_prompt`, а нативные кнопки/автодополнение зависят от возможностей хоста.
 
@@ -163,7 +163,7 @@ Optional Codex wrapper: `/prompts:matreshka-design` после копирова�
 
 ## Dashboard / run-state hardening
 
-Dashboard — projection и не может дать permission/COMPLETE. После сравнения с ошибками Autopilot v1.0.1+ добавлены отдельные механические guardrails:
+Dashboard — projection и не может дать permission/COMPLETE. Проверки инвариантов запуска:
 
 - `dashboard.html` carries an embedded last-known-good snapshot and survives missing sibling state;
 - `scripts/sync_run_state.py` validates state, preserves the previous snapshot on failure and atomically refreshes the projection without server/PID/port/process logic;
@@ -203,7 +203,7 @@ python3 -B plugins/matreshka-agent/scripts/check_context_budget.py \
 python3 -B plugins/matreshka-agent/scripts/evaluate_native_repeatability.py \
   --validate-plan
 
-python3 -B plugins/matreshka-agent/scripts/check_autopilot_regressions.py \
+python3 -B plugins/matreshka-agent/scripts/check_run_regressions.py \
   plugins/matreshka-agent --marketplace-root .
 
 python3 -B plugins/matreshka-agent/scripts/doctor_dev_05.py \
@@ -218,7 +218,7 @@ python3 -B plugins/matreshka-agent/scripts/doctor_dev_05.py \
 
 `check_security_hardening.py` проверяет пять automatic security families, specification selection table, review checklist, existing S- implementation/review/verification flow, security eval matrix и CI linkage.
 
-`check_autopilot_regressions.py` — A1–A5 regression-class gate: embedded snapshot, atomic state sync, stage invariants, context budgets и repeatability contract должны оставаться подключены к CI.
+`check_run_regressions.py` — A1–A5 regression-class gate: embedded snapshot, atomic state sync, stage invariants, context budgets и repeatability contract должны оставаться подключены к CI.
 
 `doctor_dev_05.py` — read-only/offline diagnostics с development inventory.
 

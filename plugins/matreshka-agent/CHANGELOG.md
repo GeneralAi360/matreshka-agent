@@ -12,7 +12,7 @@ All notable changes to Matreshka Agent are recorded here.
 
 - Introduced a bilingual project console with a readiness ring, open stage timeline, clarification counts, status-grouped plan, manual and automatic progress refresh and verified upstream update notices.
 
-- Added an accessible stage timeline, observed per-stage token chart, actual skill invocations, readable requirements and safety checks, offline branding and developer attribution. The recorder supports delivered OpenAI/Anthropic usage and exclusive Codex thread-counter differences.
+- Added an accessible stage timeline, observed per-stage token chart, actual skill invocations, readable requirements and safety checks, offline product branding. The recorder supports delivered OpenAI/Anthropic usage and exclusive Codex thread-counter differences.
 
 - Check config ownership, split roots, safe examples and optional read-only Git probes at bootstrap. Guard completed projections against unfinished gates, tasks and pending decisions.
 
@@ -68,13 +68,13 @@ All notable changes to Matreshka Agent are recorded here.
 - Cross-skill Design Intelligence behavioral evals in specification, implementation, review and verification suites.
 - `scripts/validate_dev_05.py` / `doctor_dev_05.py` development adapters around the proven 0.4 validator/doctor core.
 - `scripts/check_dev_05_behavioral_contracts.py` to require downstream design eval coverage, reviewer-budget rules and CI linkage.
-- **Autopilot v1.0.1+ regression hardening**:
+- **Run-state resilience**:
   - A1 embedded last-known-good dashboard snapshot;
   - A2 `scripts/sync_run_state.py` atomic projection synchronization/self-test without server/PID/port logic;
   - A3 explicit `stageOrder`/`stateIntegrity` stage-transition invariants;
   - A4 `evals/context-budget.json` + `check_context_budget.py` exact-byte hot-path guardrail;
   - A5 `evals/native-repeatability.json` + `evaluate_native_repeatability.py` requiring 5 repetitions for six release-blocking native properties;
-  - `check_autopilot_regressions.py` to keep A1–A5 connected to CI.
+  - `check_run_regressions.py` to keep A1–A5 connected to CI.
 - **Automatic Security-by-Design hardening families** selected by boundary even when the user did not explicitly ask for them:
   - `S-AUTH-HARDENING` for password/login/recovery and privileged/admin authentication;
   - `S-FILE-EXECUTION` for stored uploads and non-executable storage/serving boundaries;
@@ -109,7 +109,7 @@ All notable changes to Matreshka Agent are recorded here.
 - Package-context growth is now measured separately from runtime token telemetry; static byte budgets must never be shown as runtime token counts.
 - Root/package README and Design Intelligence plan document the current development architecture and validation sequence.
 - Package description/docs describe **eleven** bundled skills.
-- Development CI now runs package validation → component integrity → cross-skill contracts → security hardening → run-state self-test → context budget → repeatability-plan validation → Autopilot-regression guard → doctor.
+- Development CI now runs package validation → component integrity → cross-skill contracts → security hardening → run-state self-test → context budget → repeatability-plan validation → run-state regression guard → doctor.
 
 ### Security
 
@@ -143,7 +143,7 @@ All notable changes to Matreshka Agent are recorded here.
 - `sync_run_state.py --self-test` exercises terminal timestamp normalization, parseability, snapshot embedding, conflicting-active-stage rejection, and preservation of the last dashboard on invalid state.
 - `check_context_budget.py` protects `build-entry-core`, `controller-preflight-core`, `ui-design-increment` and a single-file ceiling using exact bytes rather than estimated tokens.
 - `evaluate_native_repeatability.py --validate-plan` keeps the 5× native repeatability release matrix structurally valid; full result mode rejects missing/non-PASS repetitions.
-- `check_autopilot_regressions.py` statically verifies A1–A5 assets, controller→observability reachability and CI wiring.
+- `check_run_regressions.py` statically verifies A1–A5 assets, controller→observability reachability and CI wiring.
 - Hardening fixed prior Codex Build wrapper/validator mismatch and dashboard state-key mismatch.
 - Hardening also fixed downstream gaps: specification did not pin design identity; implementation did not formally consume area/IC/design context; review/verification reports lacked complete design identities/evidence axes; maximum-quality budget did not explicitly allocate Design Reviewer inside existing slots.
 - Core TaskLedger native acceptance on an earlier 0.5 snapshot correctly returned `PARTIALLY_VERIFIED / DEGRADED` instead of false `COMPLETE`; it predates Browser/Project/Design/A1–A5/security-family final wiring and cannot prove those additions.

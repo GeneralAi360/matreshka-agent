@@ -99,7 +99,7 @@ REQUIRED_CI_MARKERS = (
     "sync_run_state.py --self-test",
     "check_context_budget.py",
     "evaluate_native_repeatability.py",
-    "check_autopilot_regressions.py",
+    "check_run_regressions.py",
     "doctor_dev_05.py",
     "evaluate_g2_rigor.py",
     "python-version: '3.11'",
