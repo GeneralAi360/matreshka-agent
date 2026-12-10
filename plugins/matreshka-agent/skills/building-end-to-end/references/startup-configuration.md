@@ -8,6 +8,15 @@ Write schema v2 in new bootstrap maps. Set `configuration` to an object containi
 
 Generate example files only where needed. Use empty assignments for secrets, keys, database connection strings and tokens; reserve other populated examples for demonstrably public local defaults. A browser-exposed prefix (for example NEXT_PUBLIC_, VITE_ or REACT_APP_) makes a value public; keep privileged configuration on the server. For an existing public/publishable key with a misleading variable name, verify its provider-defined scope and leave existing config intact for explicit review. The checker performs name-based screening, not exhaustive secret scanning.
 
+## Prepare the local working file
+
+For a local run using `dotenv`, keep the shareable example and prepare the private working file during authorized local bootstrap. Resolve its path from the actual loader and working directory. A Next.js app normally uses `.env.local` beside its `package.json`; another server may explicitly load `.env` from its own directory. If the project already uses a supported local dotenv file, preserve it. Do not add a second higher-priority file that would shadow existing settings.
+
+1. Derive one starter configuration from the documented variable names and reviewed public defaults. Give secret fields empty values. For adopted projects use declarations or the reviewed public example. Never copy from an existing private file or blindly duplicate unknown example values.
+2. Check ignore rules first, at the owning path. In a Git checkout verify that the exact working path is ignored by the project's rules and not already tracked. If tracked, report the path only. Keep the public example trackable. Cover the effective Docker build context when present.
+3. Create the working file only if absent, using an exclusive create operation such as file mode `x` or PowerShell/.NET `FileMode.CreateNew`; preserve an existing file, including an empty one. Treat an existing link as occupied and never follow it. Use the platform's private file permissions when available. Keep this file out of the bootstrap map, Git and deliverable archives. With no file-based settings or with externally supplied credentials, skip local dotenv creation.
+4. In the handoff, name the working path, required variables still awaiting the owner's input, and the real start command. The owner fills values locally or through the chosen secret manager. Never request them in chat. Report a missing setting by name and distinguish a prepared configuration from a verified application start.
+
 ## File boundaries
 
 - Preserve existing .gitignore rules. At the correct root ignore real .env and .env.* variants at every config owner, and allow the chosen .env.example, .env.sample or .env.template. Also consider .envrc, private keys, credential stores, test output, logs, caches and generated build directories relevant to this stack. Keep reproducible lockfiles. A project may have an intentionally tracked sanitized registry config or public certificate; verify its purpose before changing rules.
