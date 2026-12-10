@@ -142,6 +142,7 @@ window.MATRESHKA_RUN_STATE = {
     "blockedReason": null
   },
   "skillUpdate": {"status": "UNKNOWN"},
+  "progressRevision": 0,
   "stageActivity": [],
   "stages": [],
   "tasks": [],

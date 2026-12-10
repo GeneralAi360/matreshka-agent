@@ -129,6 +129,8 @@ Design is part of the engineering workflow, not post-hoc polish.
 
 Update the ledger before every transition/dispatch with confirmed spec/plan, U/S, topology/runtime, active ICs, current task area/context/specialist, Design Intelligence status/path/identity/direction/prototype/design-context state, G1-G4, browser/visual evidence, design/docs drift, budgets, stable threads, and exact next action.
 
+For project runs, publish each accepted plan, task start, result, block and handoff to the same run before reporting progress in chat. Use the [task transition command and read-back check](../building-end-to-end/references/task-progress.md). When a task changes, updating only the next-action text leaves the board stale.
+
 Use `NO_GIT_MODE` when needed. Preserve hashes/baseline without copying secrets/private data.
 
 Progress and dashboard are human projections. When authorized, dashboard state should show Project Intelligence, compact Design Intelligence, and—only when source-qualified data exists—a compact Context Optimizer block with runtime context and static bytes kept separate, plus truthful timing/token data. Dashboard never advances ledger, grants permission, authorizes optimizer mutation, or proves completion.

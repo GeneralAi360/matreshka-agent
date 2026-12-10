@@ -24,6 +24,7 @@ already granted to the controller.  It grants no authority of its own.
 
 from __future__ import annotations
 
+from contextlib import closing
 import argparse
 import hashlib
 import json
@@ -36,6 +37,7 @@ from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 
@@ -54,6 +56,7 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "ad36bb6ee299145e0f7e8d8a62e288270b1d7de913a88a4779484687f442b508",
     "3c1c75058be7440bdb0b3570d859bd1a820dff40c252a3130975641482056eaa",
     "30b23c465c6a1565e816b38006638c2cbf4c212e63ed09fb5c83f68c3db66df2",
     "e5f1ac6e344d28dc9163e4e121ac64780979376449e3a9b7af475dc5e6630eef",
@@ -500,6 +503,13 @@ def render_summary(state: dict[str, Any]) -> str:
             return label(fallback)
         return bilingual(value, row.get(key + "En") or value)
 
+    def task_heading(task):
+        title = field(task, "title")
+        ident = task.get("id")
+        if not ident:
+            return title
+        return f'<a href="#task-{quote(str(ident), safe="")}">{title}</a>'
+
     stages = {x["id"]: x for x in state.get("stages", [])}
     order = list(dict.fromkeys([*state.get("stageOrder", []), *stages]))
     titles, steps, active, blocked = {}, [], [], []
@@ -508,7 +518,7 @@ def render_summary(state: dict[str, Any]) -> str:
         stage = stages.get(sid, {})
         title = field(stage, "title", STAGE_NAMES.get(sid, sid))
         titles[sid] = title
-        kind, status = phase(stage.get("status"))
+        kind, status = phase(stage.get("status")) if stage else ("ahead", "Нет отметки")
         complete += kind == "done"
         applicable += kind != "skipped"
         if kind == "doing":
@@ -533,6 +543,23 @@ def render_summary(state: dict[str, Any]) -> str:
     action = field(waiting, "question") if waiting else field(state, "nextAction", "Пока не определён")
     checkpoint = field(state, "lastVerifiedCheckpoint", "Первый результат появится после проверки.")
     progress_note = bilingual(f"Пройдено этапов: {complete} из {applicable}", f"Stages complete: {complete} of {applicable}")
+    tasks = state.get("tasks", [])
+    applicable_tasks = [task for task in tasks if phase(task.get("status"))[0] != "skipped"]
+    if applicable_tasks:
+        completed_tasks = sum(phase(task.get("status"))[0] == "done" for task in applicable_tasks)
+        count = len(applicable_tasks)
+        pct = int(100 * completed_tasks / count + .5)
+        progress_note = f'{label("Завершено задач")} · {completed_tasks} {label("из")} {count}'
+        active_tasks = [task for task in tasks if phase(task.get("status"))[0] in {"doing", "some"}]
+        blocked_tasks = [task for task in tasks if phase(task.get("status"))[0] == "stopped"]
+        if active_tasks or blocked_tasks:
+            current = " · ".join(task_heading(task) for task in active_tasks or blocked_tasks)
+        elif completed_tasks == count:
+            current = label("Задачи плана завершены")
+        elif not active and not blocked:
+            current = label("Ожидаем следующую задачу")
+    elif not stages or not applicable:
+        pct, progress_note = None, label("Ход работы ещё не записан.")
     clarification = state.get("clarifications") or {}
     show_questions = waiting or any(key in stages and stages[key].get("status") in ACTIVE for key in ("source", "g1"))
     question_progress = ""
@@ -581,7 +608,6 @@ def render_summary(state: dict[str, Any]) -> str:
         if security_link:
             heading = f'<a href="#security-results">{heading}</a>'
         return f'<section class="card"><div class="metric-label">{heading}</div><div class="metric-value compact">{value}</div><div class="metric-note">{note}</div></section>'
-    tasks = state.get("tasks", [])
     task_count = sum(phase(row.get("status"))[0] == "done" for row in tasks)
     cards = ('<div class="dash-cards">'+metric("Подтверждённые требования", confirmed,
              label("Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата."))
@@ -594,7 +620,8 @@ def render_summary(state: dict[str, Any]) -> str:
     for task in tasks:
         kind, status = phase(task.get("status"))
         kind = "doing" if kind == "some" else kind
-        board.setdefault(kind, []).append('<div class="work-item">'
+        target = f' id="task-{escape(str(task["id"]))}" tabindex="-1"' if task.get("id") else ""
+        board.setdefault(kind, []).append(f'<div class="work-item"{target}>'
                                          f'<strong>{field(task,"title")}</strong><p>{label(status)}</p></div>')
     lanes = "".join(f'<section class="board-lane"><h3>{label(name)}<small>{len(board[kind])}</small></h3>{"".join(board[kind])}</section>'
                     for kind, name in [("doing","В работе"),("stopped","Требуют внимания"),("ahead","В очереди"),("done","Готово"),("skipped","Пропущено")] if kind in board)
@@ -676,10 +703,109 @@ def embed_snapshot(html: str, state: dict[str, Any]) -> str:
     return before + rest[:start] + replacement + rest[end + len(SNAPSHOT_END) :]
 
 
-def sync(run_dir: Path) -> tuple[list[str], dict[str, Any]]:
+def apply_progress(state: dict[str, Any], event: dict[str, Any]) -> None:
+    """Apply one controller handoff, preserving unrelated task and stage records."""
+    if not isinstance(event, dict) or not event.get("runId") or event["runId"] != state.get("runId"):
+        raise StateError("progress belongs to a different or unidentified run")
+    text_fields = {"nextAction", "lastVerifiedCheckpoint"}
+    allowed = {"runId", "expectedRevision", "tasks", "stages", "waitingForUser"}
+    allowed.update(text_fields | {key + "En" for key in text_fields})
+    if event.keys() - allowed or not (event.get("tasks") or event.get("stages")):
+        raise StateError("progress requires a task or stage transition and known fields")
+    revision = state.get("progressRevision", 0)
+    expected = event.get("expectedRevision")
+    if type(expected) is not int or expected < 0 or type(revision) is not int:
+        raise StateError("expectedRevision must be the current numeric progress revision")
+    digest = hashlib.sha256(json.dumps(event, sort_keys=True).encode()).hexdigest()
+    if revision == expected + 1 and state.get("lastProgressDigest") == digest:
+        return  # Safe retry, including after an interrupted HTML write.
+    if expected != revision:
+        raise StateError("stale progress revision; reread the current run before retrying")
+    stamp = now_iso()
+    for group in ("tasks", "stages"):
+        changes = event.get(group, [])
+        if not isinstance(changes, list):
+            raise StateError(f"{group} changes must be an array")
+        rows = state.setdefault(group, [])
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise StateError(f"invalid existing {group}")
+        indexed = {row["id"]: row for row in rows if isinstance(row.get("id"), str)}
+        if len(indexed) != sum(isinstance(row.get("id"), str) for row in rows):
+            raise StateError(f"ambiguous existing {group} IDs")
+        seen = set()
+        for change in changes:
+            if not isinstance(change, dict) or change.keys() - {"id", "title", "titleEn", "status", "startedAt", "finishedAt"}:
+                raise StateError(f"invalid {group} transition")
+            ident, status = change.get("id"), change.get("status")
+            if not isinstance(ident, str) or not ident.strip() or ident in seen:
+                raise StateError(f"{group} transition requires a unique ID")
+            if not isinstance(status, str) or status not in KNOWN:
+                raise StateError(f"unknown {group} status")
+            seen.add(ident)
+            if group == "stages" and ident not in state.get("stageOrder", DEFAULT_STAGE_ORDER) and ident not in indexed:
+                raise StateError("stage is not on this run's route")
+            row = indexed.get(ident)
+            if row is None:
+                row = {"id": ident}
+                rows.append(row)
+            for name in ("title", "titleEn"):
+                if name in change and (not isinstance(change[name], str) or not change[name].strip()):
+                    raise StateError(f"invalid {group} title")
+            if group == "tasks" and status in {"VERIFIED", "PASS"} and row.get("status") != status:
+                proof = event.get("lastVerifiedCheckpoint")
+                if not isinstance(proof, str) or not proof.strip():
+                    raise StateError("verified task transitions require a checked result in lastVerifiedCheckpoint")
+            for key in ("startedAt", "finishedAt"):
+                if key in change and change[key] is not None:
+                    timestamp = parse_iso(change[key])
+                    if timestamp is None or timestamp.utcoffset() is None:
+                        raise StateError(f"invalid {group} timestamp")
+            if "title" in change and change["title"] != row.get("title") and "titleEn" not in change:
+                row.pop("titleEn", None)
+            if status in ACTIVE and row.get("status") not in ACTIVE:
+                row.update(startedAt=stamp, finishedAt=None)
+                row.pop("durationSeconds", None)
+            if status in TERMINAL and row.get("status") in ACTIVE:
+                row["finishedAt"] = stamp
+            if status in PENDING and row.get("status") not in PENDING:
+                row.pop("startedAt", None)
+                row.pop("finishedAt", None)
+                row.pop("durationSeconds", None)
+            row.update(change)
+            if group == "tasks" and (not isinstance(row.get("title"), str) or not row["title"].strip()):
+                raise StateError("a new task needs a readable title")
+    for key in text_fields:
+        if key in event:
+            if not isinstance(event[key], str) or not event[key].strip():
+                raise StateError(f"{key} needs text")
+            if event[key] != state.get(key):
+                state.pop(key + "En", None)
+            state[key] = event[key]
+        if key + "En" in event:
+            if not isinstance(event[key + "En"], str) or not event[key + "En"].strip():
+                raise StateError(f"invalid {key} translation")
+            state[key + "En"] = event[key + "En"]
+    if "waitingForUser" in event:
+        state["waitingForUser"] = event["waitingForUser"]
+    state.update(progressRevision=revision + 1, lastProgressDigest=digest, updatedAt=stamp)
+
+
+def sync(run_dir: Path, event: dict[str, Any] | None = None) -> tuple[list[str], dict[str, Any]]:
+    # SQLite supplies an OS-released, cross-platform writer lock for both entry points.
+    try:
+        with closing(sqlite3.connect(run_dir / ".dashboard-sync.lock", timeout=10)) as lock:
+            lock.execute("BEGIN IMMEDIATE")
+            return sync_locked(run_dir, event)
+    except sqlite3.Error as exc:
+        raise StateError("could not acquire the dashboard writer lock") from exc
+
+
+def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str], dict[str, Any]]:
     state_path = run_dir / STATE_FILE
     html_path = run_dir / HTML_FILE
     prefix, original = load_state(state_path)
+    if event is not None:
+        apply_progress(original, event)
     try:
         activity = project_activity(run_dir, original.get("runId"))
     except (sqlite3.Error, OSError, ValueError) as exc:
@@ -772,6 +898,45 @@ def self_test() -> int:
             checks.append((f"{layout} readable next action", "Уточнить аудиторию" in summary))
             checks.append((f"{layout} escaped title", "Клуб &lt;друзей&gt; &amp; команда" in summary))
             checks.append((f"{layout} repeatable snapshot", embed_snapshot(first, normalized) == first))
+
+        with TemporaryDirectory() as task_dir:
+            work = Path(task_dir)
+            state_file, panel = work / STATE_FILE, work / HTML_FILE
+            blank = {**base_state(), "stages": [], "tasks": [], "nextAction": "Next deployment"}
+            state_file.write_text(render_state("", blank), encoding="utf-8")
+            panel.write_text(template, encoding="utf-8")
+            _, empty = sync(work)
+            checks.append(("untouched route has no measured percentage", "Progress has not been recorded"
+                           in render_summary(empty) and 'class="progress-num">—<' in render_summary(empty)))
+            plan = {"runId": blank["runId"], "expectedRevision": 0, "tasks": [
+                {"id": "staff", "title": "Employee workspace", "status": "ACTIVE"},
+                {"id": "admin", "title": "Admin workspace", "status": "PENDING"}]}
+            sync(work, plan)
+            handoff = {"runId": blank["runId"], "expectedRevision": 1, "tasks": [
+                {"id": "staff", "status": "VERIFIED"}, {"id": "admin", "status": "ACTIVE"}],
+                "lastVerifiedCheckpoint": "Verified the employee view", "nextAction": "Check the admin view"}
+            _, transitioned = sync(work, handoff)
+            offline = render_summary(transitioned)
+            checks.extend([
+                ("task handoff advances progress", 'class="progress-num">50%<' in offline
+                 and 'href="#task-admin">Admin workspace</a>' in offline and "Verified the employee view" in offline),
+                ("task completion does not pass stages", transitioned["stages"] == []),
+                ("retries do not duplicate tasks or progress", sync(work, handoff)[1]["progressRevision"] == 2
+                 and len(load_state(state_file)[1]["tasks"]) == 2),
+            ])
+            for name, patch in [
+                ("stale handoff", {**handoff, "nextAction": "Superseded"}),
+                ("different run", {**handoff, "expectedRevision": 2, "runId": "another"}),
+                ("same task twice", {**plan, "expectedRevision": 2, "tasks": [plan["tasks"][0]] * 2}),
+                ("verified without proof", {**plan, "expectedRevision": 2, "tasks": [{"id":"admin", "status":"PASS"}]}),
+            ]:
+                before = (state_file.read_bytes(), panel.read_bytes())
+                try:
+                    sync(work, patch)
+                except StateError:
+                    checks.append((name, before == (state_file.read_bytes(), panel.read_bytes())))
+                else:
+                    checks.append((name, False))
 
         done = {**base_state(), "deliveryStatus": "COMPLETE", "verification": "VERIFIED",
                 "blindAcceptance": "PASS", "tasks": [{"status": "COMPLETE"}],
@@ -913,6 +1078,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Synchronize Matreshka local dashboard state safely.")
     parser.add_argument("run_dir", nargs="?", help=".matreshka/runs/<run-id> directory")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--progress-stdin", action="store_true", help="publish a task/stage transition from JSON on stdin")
     return parser.parse_args()
 
 
@@ -925,13 +1091,18 @@ def main() -> int:
         return 2
     run_dir = Path(args.run_dir).expanduser().resolve()
     try:
-        warnings, state = sync(run_dir)
-    except StateError as exc:
+        event = json.load(sys.stdin) if args.progress_stdin else None
+        if args.progress_stdin and not isinstance(event, dict):
+            raise StateError("expected a progress object")
+        warnings, state = sync(run_dir, event)
+    except (StateError, ValueError, OSError) as exc:
         print(f"Matreshka run-state sync: BLOCKED — {exc}", file=sys.stderr)
         return 1
     status = state.get("stateIntegrity", {}).get("status", "PASS")
     print(f"Matreshka run-state sync: {status}")
     print(f"- run: {state.get('runId', run_dir.name)}")
+    if args.progress_stdin:
+        print(f"- progress revision: {state['progressRevision']}")
     print(f"- snapshot: embedded in {run_dir / HTML_FILE}")
     print(f"- local browser link: [Открыть прогресс проекта]({(run_dir / HTML_FILE).as_uri()})")
     if os.environ.get("TERM_PROGRAM") == "vscode":

@@ -310,6 +310,8 @@ Update projection after meaningful controller transitions, not every thought:
 
 After writing `dashboard-state.js`, perform the atomic synchronization step when that mechanism is available/authorized. A synchronization failure is an observability blocker to reconcile, not proof that product work failed.
 
+At plan acceptance and each task dispatch, result, blocker or handoff, use the [task transition command and read-back check](task-progress.md) for the same run before reporting progress.
+
 ## Opening/serving policy
 
 Deliver the panel in the same chat turn as the first successful sync, even during the interview. On session start or “покажи прогресс”, repeat delivery for the reconciled run. At ordinary transitions refresh the existing view or snapshot without opening more tabs. At session end include the latest link with the checkpoint.
