@@ -166,6 +166,8 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 16px 0 }
 .work-item p {margin:3px 0;color:var(--muted);font-size:13px}.work-item strong {font-size:14px}
 .check-group {padding:20px;margin:20px 0}.check-group .card {border:0;padding:0}.check-group .section-title{margin:18px 0 8px;font-size:20px}.link-status{font:13px/1.4 var(--body);color:var(--muted)}
 @media(max-width:740px){.console{grid-template-columns:1fr}.instrument .fine{margin-top:0}.masthead{align-items:center}.navtabs{order:3;flex-basis:100%}.dial{width:76px;height:76px}.itinerary{padding:16px 19px}.task-board{grid-template-columns:1fr}}
+.instrument h2 a {color:inherit;text-decoration-color:var(--action);text-underline-offset:4px}
+.work-item:target,.work-item:focus-visible {outline:2px solid var(--focus);outline-offset:2px}
 #security-results {scroll-margin-top:12px;margin-block:18px}
 #security-results .row {align-items:start;overflow-wrap:anywhere}
 #security-results h3 {margin:0}
@@ -418,6 +420,12 @@ window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
  "Частично проверено": "Partially verified",
  "Что вы попросили сделать": "What you asked for",
  "Экранов/состояний:": "Screens/states:",
+ "Ожидаем следующую задачу": "Waiting for the next task",
+ "Завершено задач": "Tasks complete",
+ "Задачи плана завершены": "Planned tasks complete",
+ "Нет отметки": "Not recorded",
+ "Ход работы ещё не записан.": "Progress has not been recorded yet.",
+ "Пройдено этапов": "Stages complete",
  "Этап ещё не указан": "No stage recorded yet",
  "Этапы пройдены": "Stages complete",
  "Ярус": "Tier",
@@ -499,7 +507,7 @@ const names={source:"Задача",g1:"Уточнения",spec:"Описани�
 function routeStages(s){
  const byId=new Map((s.stages||[]).map(row=>[row.id,row]));
  const ids=new Set([...(s.stageOrder||[]),...byId.keys()]);
- return [...ids].map(id=>byId.get(id)||{id,status:"PENDING"});
+ return [...ids].map(id=>byId.get(id)||{id,status:null});
 }
 function phase(status){
  if(["PASS","VERIFIED","APPROVED","COMPLETE"].includes(status))return ["done",t("Готово")];
@@ -516,10 +524,25 @@ function journey(s){
  const active=rows.filter(x=>phase(x.status)[0]==="doing");
  const blocked=rows.filter(x=>phase(x.status)[0]==="stopped");
  const current=active.length?active:blocked;
- const title=current.length?current.map(stageTitle).join(" · "):!total||!s.stages?.length?t("Этап ещё не указан"):done===total?t("Этапы пройдены"):t("Ожидаем следующий этап");
- const pct=total?Math.round(100*done/total):null;
+ const stageHeading=current.length?current.map(stageTitle).join(" · "):!total||!s.stages?.length?t("Этап ещё не указан"):done===total?t("Этапы пройдены"):t("Ожидаем следующий этап");
+ const tasks=s.tasks||[], applicable=tasks.filter(task=>phase(task.status)[0]!=="skipped");
+ const taskCount=applicable.length;
+ const completed=taskCount?applicable.filter(task=>phase(task.status)[0]==="done").length:done;
+ const denominator=taskCount||(s.stages?.length?total:0);
+ const currentTasks=tasks.filter(task=>["doing","some"].includes(phase(task.status)[0]));
+ const blockedTasks=tasks.filter(task=>phase(task.status)[0]==="stopped");
+ const shownTasks=currentTasks.length?currentTasks:blockedTasks;
+ const fallbackTitle=
+   taskCount&&completed===taskCount?t("Задачи плана завершены"):
+   taskCount&&!current.length?t("Ожидаем следующую задачу"):stageHeading;
+ const title=shownTasks.length?shownTasks.map(task=>{
+   const text=esc(field(task,"title"));
+   return task.id?'<a href="#task-'+esc(encodeURIComponent(task.id))+'">'+text+'</a>':text;
+ }).join(" · "):esc(fallbackTitle);
+ const pct=denominator?Math.round(100*completed/denominator):null;
+ const note=denominator?t(taskCount?"Завершено задач":"Пройдено этапов")+" · "+completed+" "+t("из")+" "+denominator:t("Ход работы ещё не записан.");
  const steps=rows.map(row=>{
-   const [type,label]=phase(row.status);
+   const [type,label]=row.status?phase(row.status):["ahead",t("Нет отметки")];
    const start=parseTime(row.startedAt),end=parseTime(row.finishedAt);
    const seconds=Number.isFinite(row.durationSeconds)?row.durationSeconds:
      start!==null&&end!==null&&end>=start?(end-start)/1000:null;
@@ -532,7 +555,7 @@ function journey(s){
    '<div class="question-progress"><span>'+t("Уточнения")+' · '+clarification.answered+' '+t("из")+' '+clarification.total+'</span><progress value="'+Number(clarification.answered)+'" max="'+Number(clarification.total)+'"></progress></div>':"";
  return `<div class="console" id="overview"><section class="instrument">
    <div class="instrument-top"><div class="dial" style="--angle:${(pct||0)*3.6}deg"><div class="progress-num">${pct==null?"—":pct+"%"}</div></div>
-   <div><div class="eyebrow">${t("Сейчас в проекте")}</div><h2>${esc(title)}</h2><div class="metric-note">${t("Общий прогресс")} · ${done} ${t("из")} ${total}</div></div></div>
+   <div><div class="eyebrow">${t("Сейчас в проекте")}</div><h2>${title}</h2><div class="metric-note">${esc(note)}</div></div></div>
    <div class="action-line${question?" awaiting":""}"><div class="metric-label">${question?t("Нужен ваш ответ"):t("Следующий шаг")}</div><p class="next">${esc(question||field(s,"nextAction")||t("Пока не определён"))}</p></div>
    <div class="checkline"><div class="metric-label">${t("Уже подтверждено")}</div><p class="checkpoint">${esc(field(s,"lastVerifiedCheckpoint")||t("Первый результат появится после проверки."))}</p></div>
    ${questions}</section><section id="stages" class="itinerary"><h2>${t("Маршрут проекта")}</h2><ol class="route">${steps}</ol></section></div>`;
@@ -550,7 +573,8 @@ function taskBoard(tasks){
   const items=groups.get(key);
   const cards=items.map(task=>{
     const meta=[task.area,task.specialist?tr(RU.role,task.specialist):null,Number.isFinite(task.durationSeconds)?fmtDuration(task.durationSeconds):null].filter(Boolean);
-    return '<div class="work-item"><strong>'+esc(field(task,"title"))+'</strong><p>'+esc([statusLabel(task.status),...meta].join(" · "))+'</p></div>';
+    const target=task.id?' id="task-'+esc(task.id)+'" tabindex="-1"':"";
+    return '<div class="work-item"'+target+'><strong>'+esc(field(task,"title"))+'</strong><p>'+esc([statusLabel(task.status),...meta].join(" · "))+'</p></div>';
   }).join("");
   return '<section class="board-lane"><h3>'+t(label)+'<small>'+items.length+'</small></h3>'+cards+'</section>';
  }).join("")+'</div>';
@@ -643,7 +667,6 @@ function render(s){
 
  document.getElementById("app").innerHTML=`
   <div class="header">
-    <div class="badges">${[RU.scenario[s.scenario],RU.mode[s.mode]].filter(label=>label && label!=="—").map(label=>`<span class="badge">${esc(t(label))}</span>`).join("")}</div>
     <h1>${esc(field(s,"title")||t("Проект"))}</h1>
     <div class="metadata">${updatedAt?`<span class="updated">${t("Данные на")} <time datetime="${esc(updatedAt)}">${esc(displayTime(updatedAt))}</time></span>`:""}<span id="refresh-feedback" role="status"></span>${s.skillUpdate?.status==="AVAILABLE"?`<a href="https://github.com/GeneralAi360/matreshka-agent/commits/main/">${t("Доступно обновление навыка")}</a>`:""}</div>
   </div>
