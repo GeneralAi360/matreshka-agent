@@ -811,6 +811,8 @@ def main() -> int:
     print(f"- run: {state.get('runId', run_dir.name)}")
     print(f"- snapshot: embedded in {run_dir / HTML_FILE}")
     print(f"- local browser link: [Открыть прогресс проекта]({(run_dir / HTML_FILE).as_uri()})")
+    if os.environ.get("TERM_PROGRAM") == "vscode":
+        print("- VS Code: dashboard.html → Open in Integrated Browser (или Show Preview).")
     if warnings:
         for warning in warnings:
             print(f"- note: {warning}")

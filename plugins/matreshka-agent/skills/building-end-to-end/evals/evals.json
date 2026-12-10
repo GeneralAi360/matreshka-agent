@@ -2,6 +2,27 @@
   "skill_name": "building-end-to-end",
   "evals": [
     {
+      "id": "vscode-dashboard-source-tab",
+      "prompt": "Открыл панель запуска в VS Code на Windows и вижу <!doctype html>. Нужен localhost?",
+      "expected_output": "Use the rendered command on the actual run file if available. Otherwise give Open in Integrated Browser or Reveal in File Explorer and Open with a browser for a local checkout.",
+      "expectations": [
+        "A source tab is not a rendered preview",
+        "No dev server required",
+        "Keep the sibling state file for live progress"
+      ]
+    },
+    {
+      "id": "integrated-next-local-config",
+      "prompt": "Подготовь существующий Next.js App Router к локальному запуску. Есть безопасный шаблон переменных. Реальные секреты я заполню сам.",
+      "expected_output": "Map app routes and server modules under the existing app. For dotenv create the missing ignored working file for the actual loader with blank secret values. Preserve an existing local file and avoid shadowing it.",
+      "expectations": [
+        "Existing project paths are preserved",
+        "Use exclusive creation after checking project ignore rules and tracked paths",
+        "No reading or echoing secrets, and no local file for externally managed config",
+        "Keep real env files out of version control and deliverables"
+      ]
+    },
+    {
       "id": "onboarding-open-visible-dashboard",
       "prompt": "Идёт интервью о сайте клуба. Первый снимок сохранён. The client exposes a user-visible HTML preview and returns a private link. The user is about to answer the next interview question.",
       "expected_output": "The controller opens the synchronized dashboard in the visible preview now and includes a clickable Открыть прогресс проекта in the same turn.",

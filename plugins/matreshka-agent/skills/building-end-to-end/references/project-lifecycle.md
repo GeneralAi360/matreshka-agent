@@ -45,7 +45,7 @@ Use host-provided selectable answers when available and suitable; otherwise prin
 | `.matreshka/runs/<run-id>/dashboard.html` and `dashboard-state.js` | Mandatory projection from packaged templates and validated ledger, with embedded snapshot; see [run-observability.md](run-observability.md) |
 | Root `DESIGN.md` for UI-bearing products | Required durable design result before dependent UI implementation; use the bundled design contract template, with explicit draft/accepted status |
 | `.gitignore` | Preserve existing rules; exclude real env files, secrets and actual generated/runtime outputs, while allowing `.env.example` |
-| `.env.example` when configuration is needed | Names and empty/safe example values only, derived from the selected runtime; never copy values from real env files. No env file is needed for a static site without configuration |
+| Runtime configuration | For `dotenv`, create a shareable example with safe defaults. When preparing a local run that needs file-based settings, also initialize the missing ignored working file in its owner's directory using [startup-configuration.md](startup-configuration.md). Keep secret slots empty. The `none` and `external` modes need no local dotenv file. |
 
 Do not write fake package manifests, test results or executable setup commands before the stack/tooling is resolved. Empty folders are not a working application. Where Git must retain a planned empty directory, use a short purpose README or the repository's placeholder convention, not dummy product code.
 
@@ -54,6 +54,8 @@ Before product implementation, apply [startup-configuration.md](startup-configur
 ## Proportional structure and tests
 
 Use [project-layouts.md](project-layouts.md) as the single profile/path contract and [testing-bootstrap.md](testing-bootstrap.md) for stage-by-stage checks. New split applications normally use `apps/frontend/` and `apps/backend/`; integrated fullstack maps actual client/server modules; managed services, backend-only and static sites have proportional profiles. Existing projects keep their paths.
+
+For Next.js App Router, map UI pages and components separately from server endpoints such as `app/api/<name>/route.js` or `route.ts` and any server-only modules. Check the actual handler files, scripts and deployment boundaries. An `api/` directory alone does not establish a separate backend service. For an explicitly agreed independent API, record the frontend and backend roots and their separate start/test commands before scaffolding.
 
 PostgreSQL does not choose Supabase. A selected managed database does not remove an agreed own backend or automatically select Auth/Storage/RLS. Provider folders/functions appear only for confirmed capabilities. One schema has one migration owner. Creating migration folders never authorizes migration execution, provisioning or CLI installation.
 
