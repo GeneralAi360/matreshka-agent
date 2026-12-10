@@ -16,7 +16,7 @@ Use one stable invocation ID for each actually used skill, tied to its stage. Av
 
 For a host without local Python but with equivalent projection authority, write the same aggregates to stageActivity in dashboard-state.js from the controller ledger. Example: [{"stageId":"spec","observedTokens":1200,"sources":["openai"],"skills":[{"name":"planning-software-work","uses":1}]}]. With no reported reading set observedTokens to null. If the host has only a run-level total, show it in usage, keep stage costs unassigned and retry at the next stage boundary. Never ask the user for API keys or usage logs to populate the dashboard.
 
-For the optional requirements.items view, project only safe short descriptions from the U-requirement ledger and their actual statuses as {"title":"Register for an event","status":"VERIFIED"}. A count alone cannot supply a requirement description. Security counts track applicable checks with evidence. Permissions and pass/fail findings are separate.
+For the optional requirements.items view, project only safe short descriptions from the U-requirement ledger and their actual statuses as {"title":"Register for an event","status":"VERIFIED"}. A count alone cannot supply a requirement description. Project security check results from the ledger at selection, verification and recheck, following the [security results format](run-observability.md#security-results-in-the-dashboard). Permissions never supply check outcomes.
 
 Sources: [Codex App Server notifications](https://developers.openai.com/codex/app-server), [Anthropic cache accounting](https://platform.claude.com/docs/en/build-with-claude/prompt-caching).
 

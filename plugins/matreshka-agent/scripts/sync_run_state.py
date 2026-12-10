@@ -54,6 +54,7 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "3c1c75058be7440bdb0b3570d859bd1a820dff40c252a3130975641482056eaa",
     "30b23c465c6a1565e816b38006638c2cbf4c212e63ed09fb5c83f68c3db66df2",
     "e5f1ac6e344d28dc9163e4e121ac64780979376449e3a9b7af475dc5e6630eef",
     "c0b17c400a9de16741b766949259fcf2c4d3a92840f82969448597218193d376",
@@ -193,6 +194,63 @@ def nearest_later_started(
     return candidates[0][1] if candidates else None
 
 
+SECURITY_OUTCOMES = {
+    "PASS": ("Замечаний нет", "status-good"),
+    "FAIL": ("Есть замечания", "status-bad"),
+    "BLOCKED": ("Не удалось проверить", "status-warn"),
+    "PENDING": ("Ожидает проверки", "status-warn"),
+}
+
+
+def validate_result_text(record: dict[str, Any], key: str) -> None:
+    fields = [key, key + "En"] if key + "En" in record else [key]
+    for field in fields:
+        text = record.get(field)
+        if not isinstance(text, str) or not text.strip() or len(text) > 500 or text.splitlines() != [text]:
+            raise StateError(f"security {field} requires a short single-line description")
+
+
+def normalize_security(security: dict[str, Any]) -> None:
+    if not isinstance(security, dict):
+        raise StateError("security must be an object")
+    checks = security.get("checks", [])
+    if not isinstance(checks, list):
+        raise StateError("security.checks must be a list")
+    if not checks:
+        for key in ("required", "proved", "blocked"):
+            value = security.get(key, 0)
+            if type(value) is not int or not 0 <= value < 2**53:
+                raise StateError(f"invalid security count {key}")
+        return  # Older runs may only have aggregate proof counts.
+    seen = set()
+    for check in checks:
+        if not isinstance(check, dict):
+            raise StateError("invalid security check")
+        check_id = check.get("id")
+        if not isinstance(check_id, str) or not check_id.strip() or check_id in seen:
+            raise StateError("security check requires a unique ID")
+        seen.add(check_id)
+        status = check.get("status")
+        if not isinstance(status, str) or status not in SECURITY_OUTCOMES:
+            raise StateError("unknown security check status")
+        findings = check.get("findings", [])
+        if not isinstance(findings, list) or bool(findings) != (status == "FAIL"):
+            raise StateError("only a failed check can have findings and must list them")
+        if check.keys() - {"id", "title", "titleEn", "status", "summary", "summaryEn", "findings"}:
+            raise StateError("unrecognized fields in security check")
+        validate_result_text(check, "title")
+        if status != "PENDING" or "summary" in check or "summaryEn" in check:
+            validate_result_text(check, "summary")
+        for finding in findings:
+            if not isinstance(finding, dict) or finding.keys() - {"title", "titleEn"}:
+                raise StateError("invalid security finding")
+            validate_result_text(finding, "title")
+    if security.get("status") == "NOT_APPLICABLE":
+        raise StateError("applicable security checks conflict with NOT_APPLICABLE")
+    security.update(required=len(checks), proved=sum(c["status"] == "PASS" for c in checks),
+                    blocked=sum(c["status"] == "BLOCKED" for c in checks))
+
+
 def normalize_and_validate(state: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Return normalized projection or raise without mutating caller state.
 
@@ -283,6 +341,9 @@ def normalize_and_validate(state: dict[str, Any]) -> tuple[dict[str, Any], list[
     for item in requirements.get("items", []):
         if not isinstance(item, dict) or not all(isinstance(item.get(k), str) and item[k].strip() for k in ("title", "status")):
             raise StateError("invalid requirement item")
+
+    if data.get("security") is not None:
+        normalize_security(data["security"])
 
     waiting = data.get("waitingForUser")
     if waiting is not None and (not isinstance(waiting, dict) or not isinstance(waiting.get("question"), str)
@@ -491,15 +552,42 @@ def render_summary(state: dict[str, Any]) -> str:
                  if req.get("total") else label("Ещё не записаны"))
     checks = (f'{sec.get("proved",0)} {label("из")} {sec["required"]}' if sec.get("required") else
               label("Не требуются" if sec.get("status") == "NOT_APPLICABLE" else "Ещё не назначены"))
-    def metric(name, value, note):
-        return f'<section class="card"><div class="metric-label">{label(name)}</div><div class="metric-value compact">{value}</div><div class="metric-note">{label(note)}</div></section>'
+    check_rows = sec.get("checks", [])
+    issues = sum(len(row.get("findings", [])) for row in check_rows)
+    security_note = label("Результаты отдельных проверок пока не записаны.")
+    if check_rows:
+        completed = sum(row["status"] in {"PASS", "FAIL"} for row in check_rows)
+        checks = f'{completed} {label("из")} {len(check_rows)}'
+        security_note = (f'{label("Замечаний по завершённым проверкам")} · {issues}' if completed
+                         else label("Пока нет завершённых проверок."))
+    elif sec.get("required"):
+        security_note = f'{label("Пройдены проверки, для которых сохранён результат. Заблокировано:")} {sec.get("blocked", 0)}.'
+    elif sec.get("status") == "NOT_APPLICABLE":
+        security_note = label("Для этой задачи проверки безопасности не требуются.")
+
+    security_rows = []
+    for check in check_rows:
+        outcome, style = SECURITY_OUTCOMES[check["status"]]
+        summary_text = f'<p>{field(check, "summary")}</p>' if check.get("summary") else ""
+        findings = "".join(f'<li>{field(item, "title")}</li>' for item in check.get("findings", []))
+        security_rows.append(f'<div class="row"><div><strong>{field(check, "title")}</strong>{summary_text}'
+                             f'{("<ul>"+findings+"</ul>") if findings else ""}</div>'
+                             f'<span class="pill {style}">{label(outcome)}</span></div>')
+    empty = "Для этой задачи проверки безопасности не требуются." if sec.get("status") == "NOT_APPLICABLE" else "Результаты отдельных проверок пока не записаны."
+    security_report = (f'<section id="security-results"><h3>{label("Безопасность")}</h3>'
+                       + ("".join(security_rows) or f'<p class="metric-note">{label(empty)}</p>') + '</section>')
+    def metric(name, value, note, security_link=False):
+        heading = label(name)
+        if security_link:
+            heading = f'<a href="#security-results">{heading}</a>'
+        return f'<section class="card"><div class="metric-label">{heading}</div><div class="metric-value compact">{value}</div><div class="metric-note">{note}</div></section>'
     tasks = state.get("tasks", [])
     task_count = sum(phase(row.get("status"))[0] == "done" for row in tasks)
     cards = ('<div class="dash-cards">'+metric("Подтверждённые требования", confirmed,
-             "Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата.")
-             +metric("Проверки безопасности", checks, "Здесь появятся проверки, например доступ к личным данным или хранение ключей.")
+             label("Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата."))
+             +metric("Проверки безопасности", checks, security_note, security_link=True)
              +metric("Задачи разработки", f'{task_count} {label("из")} {len(tasks)}' if tasks else label("План составляется"),
-                     "Завершённые задачи из текущего плана.")+'</div>')
+                     label("Завершённые задачи из текущего плана."))+'</div>')
     statuses = {"VERIFIED":"Проверено", "IMPLEMENTED":"Реализовано", "DEFERRED":"Отложено", "DROPPED":"Снято", "PENDING":"Ожидает"}
     requests = "".join(f'<div class="row"><span>{field(item,"title")}</span><span>{label(statuses.get(item["status"], phase(item["status"])[1]))}</span></div>' for item in req.get("items", []))
     board = {}
@@ -555,7 +643,7 @@ def render_summary(state: dict[str, Any]) -> str:
     return (f'<div class="header"><h1>{field(state,"title","Прогресс проекта")}</h1><div class="metadata">{time_note}{version}</div></div>'
             + instrument + cards + (f'<section class="card"><h2>{label("Что вы попросили сделать")}</h2>{requests}</section>' if requests else '')
             + f'<h2 id="build-flow" class="section-title">{label("Текущий план")}</h2>'+board_html+panels
-            + f'<section class="check-group" id="engineering"><h2>{label("Проверки и разрешения")}</h2>{"".join(checks_rows)}<h3>{label("Разрешения")}</h3>{perm}</section>')
+            + f'<section class="check-group" id="engineering"><h2>{label("Проверки и разрешения")}</h2>{security_report}{"".join(checks_rows)}<h3>{label("Разрешения")}</h3>{perm}</section>')
 
 
 def embed_snapshot(html: str, state: dict[str, Any]) -> str:
@@ -751,6 +839,41 @@ def self_test() -> int:
                 checks.append((label, True))
             else:
                 checks.append((label, False))
+        passed_check = {"id": "S-01", "title": "Access", "status": "PASS", "summary": "Guest access checked."}
+        failed_check = {"id": "S-02", "title": "Response", "status": "FAIL", "summary": "Reviewed fields.",
+                        "findings": [{"title": "Unexpected <field>", "titleEn": "Extra <field>"},
+                                     {"title": "Unexpected note"}]}
+        pending_check = {"id": "S-03", "title": "Session", "status": "PENDING"}
+        blocked_check = {"id": "S-04", "title": "Roles", "status": "BLOCKED", "summary": "Test role unavailable."}
+        detailed = {"checks": [passed_check, failed_check, pending_check, blocked_check]}
+        report, _ = normalize_and_validate({**base_state(), "security": detailed})
+        security = report["security"]
+        checks.append(("security aggregates derived from distinct outcomes",
+                       (security["required"], security["proved"], security["blocked"]) == (4, 1, 1)))
+        summary = render_summary(report)
+        checks.append(("offline security findings escaped and translated",
+                       "Unexpected &lt;field&gt;" in summary and "Extra &lt;field&gt;" in summary))
+        checks.append(("pending and blocked separate from results",
+                       all(label in summary for label in ("Pending verification", "Could not verify",
+                                                          "No issues found", "Issues found", "Test role unavailable."))))
+        counts = {"required": 7, "proved": 2, "blocked": 1}
+        legacy, _ = normalize_and_validate({**base_state(), "security": counts})
+        checks.append(("legacy security totals preserved without invented details", legacy["security"] == counts
+                       and "Individual check results have not been recorded" in render_summary(legacy)))
+        for description, rows in [
+            ("duplicate security checks", [passed_check, passed_check]),
+            ("success without evidence", [{**pending_check, "status": "PASS"}]),
+            ("findings on a pass", [{**passed_check, "findings": failed_check["findings"]}]),
+            ("failure without findings", [{**failed_check, "findings": []}]),
+            ("blocked without reason", [{**pending_check, "status": "BLOCKED"}]),
+            ("raw finding data", [{**failed_check, "findings": [{"title": "Issue", "rawLog": "raw"}]}]),
+        ]:
+            try:
+                normalize_and_validate({**base_state(), "security": {"checks": rows}})
+            except StateError:
+                checks.append((description, True))
+            else:
+                checks.append((description, False))
         offline = render_summary(normalized)
         checks.append(("always visible checks", 'id="engineering"' in offline and "<details" not in offline))
         checks.append(("dated public summary", "Данные на" in offline and "As of" in offline))

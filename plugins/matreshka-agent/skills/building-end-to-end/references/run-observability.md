@@ -126,7 +126,7 @@ Project only compact user-benefit fields:
 - summarized effective authority;
 - `stageOrder`, stage/task status and timing;
 - U requirement counts / brief coverage;
-- security proof counts;
+- applicable security checks, their outcomes, and safe finding summaries;
 - latest authoritative test counts;
 - technical verification and blind acceptance;
 - delivery status versus process rigor and explicit rigor degradations;
@@ -141,6 +141,18 @@ Project only compact user-benefit fields:
 - offset-aware `updatedAt` when available.
 
 Never project secrets/env contents, credentials/cookies/private payloads/customer data, raw prompts/hidden reasoning, raw logs, full topology/interface/design history, private screenshots, personal browser data, or permission-expanding prose.
+
+### Security results in the dashboard
+
+When selecting applicable `S-xx` requirements, initialize `security.checks` with one row per check. Update the same ID from the actual review or verification evidence after each result, blocker, fix or recheck, then sync the run. Keep the complete inventory in the projection. Changing source code or refreshing the browser does not run a check. The controller owns this projection, including when a verifier returns results from a separate session.
+
+Each row has a stable `id`, a human-readable `title` and a `status`. Use `PENDING` until a result exists. For `PASS`, record what the check demonstrated in `summary`. For `FAIL`, record what was examined in `summary` and list each confirmed issue as a separate `findings` entry. For `BLOCKED`, explain why the check could not finish in `summary`. A tool error is a blocker. After a fix, update the outcome only with fresh evidence and keep the earlier observation in the ledger. Preserve the original text if a translation is unavailable. Supply `titleEn` and `summaryEn` when known.
+
+```json
+{"id":"S-01","title":"Access to draft lessons","status":"FAIL","summary":"Reviewed the catalogue response for a guest.","findings":[{"title":"The response included the title of an unpublished lesson."}]}
+```
+
+Use short, redacted descriptions. Keep raw evidence, secrets, log output, cookies, and user records out of the exported state and HTML. The overview counts completed checks (passed or with findings) and individual findings. For compatibility, `required` counts applicable rows, `proved` counts passes, and `blocked` counts blocked rows. A legacy run with only those totals retains its original meaning. Leave details unrecorded until they can be recovered from evidence. Use `security.status = NOT_APPLICABLE` only when the scope has no applicable checks.
 
 ## Project Intelligence metrics
 

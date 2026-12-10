@@ -286,9 +286,39 @@ window.MATRESHKA_RUN_STATE = {
     ]
   },
   "security": {
-    "required": 2,
+    "required": 3,
     "proved": 1,
-    "blocked": 0
+    "blocked": 0,
+    "checks": [
+      {
+        "id": "S-01",
+        "title": "Доступ гостей к черновикам",
+        "titleEn": "Guest access to drafts",
+        "status": "PASS",
+        "summary": "Гость видит в каталоге только опубликованные занятия.",
+        "summaryEn": "Guests can see only published classes in the catalog."
+      },
+      {
+        "id": "S-02",
+        "title": "Ответ формы записи",
+        "titleEn": "Registration form response",
+        "status": "FAIL",
+        "summary": "Проверили ответ после записи на занятие.",
+        "summaryEn": "Reviewed the response after registering for a class.",
+        "findings": [
+          {
+            "title": "Ответ формы содержит внутреннюю заметку организатора.",
+            "titleEn": "The response includes an internal note from the organizer."
+          }
+        ]
+      },
+      {
+        "id": "S-03",
+        "title": "Доступ к списку участников",
+        "titleEn": "Access to the participant list",
+        "status": "PENDING"
+      }
+    ]
   },
   "tests": {
     "passed": 3,
