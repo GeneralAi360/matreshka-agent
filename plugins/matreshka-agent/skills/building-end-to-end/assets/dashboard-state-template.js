@@ -153,7 +153,7 @@ window.MATRESHKA_RUN_STATE = {
     "deferred": 0,
     "dropped": 0
   },
-  "security": {"required": 0, "proved": 0, "blocked": 0},
+  "security": {"required": 0, "proved": 0, "blocked": 0, "checks": []},
   "tests": {"passed": 0, "failed": 0, "skipped": 0, "status": "PENDING"},
   "browser": {
     "relevant": false,
