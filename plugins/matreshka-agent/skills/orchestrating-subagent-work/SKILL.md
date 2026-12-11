@@ -173,6 +173,8 @@ If independence/fresh-context guarantees are unavailable, declare degradation in
 7. Adjudicate findings. Confirmed Critical/Important findings become one consolidated fixer wave to the original implementer thread; then targeted re-review on original reviewer thread. No second fixer wave.
 8. Material frozen-design deviation is `DESIGN_DRIFT` unless valid design authority deliberately changes the contract through `DESIGN_CHANGED` reconciliation.
 
+At `REVIEW` entry, once the scoped diff and implementation evidence are available, apply the [Anthropic PR Review Toolkit checks](../reviewing-agent-work/references/review-checklist.md#anthropic-pr-review-toolkit) through the existing reviewer. This applies to local changes before a PR exists. Keep post-fix review focused on the confirmed findings and their evidence. Advance to `VERIFY` only once review is accepted.
+
 ## Verify, visually inspect, accept brief, run drift gates, and finish
 
 Resolve every chained skill by Matreshka package identity.

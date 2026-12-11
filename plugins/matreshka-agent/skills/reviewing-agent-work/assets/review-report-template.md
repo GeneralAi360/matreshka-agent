@@ -60,6 +60,8 @@
 
 ## Review dimensions
 
+Record completed PR Review Toolkit checks with their actual method (bundled checklist or confirmed native reviewer) and evidence. Mark applicable checks with missing evidence as incomplete.
+
 | Dimension | Result | Evidence or N/A reason |
 | --- | --- | --- |
 | Source intent / specification / correctness | `<checked/N/A>` | `<evidence>` |

@@ -16,6 +16,23 @@ Return `REVIEW_BLOCKED` when missing information could materially change the dec
 
 ## Review by risk, not by checklist volume
 
+### Anthropic PR Review Toolkit
+
+Use these checks in the initial independent review of an implemented change, once the scoped diff and the implementer's evidence are available. A local diff is sufficient. Use the same checks for an explicitly requested review of an existing PR.
+
+| Toolkit profile | When to apply | Evidence to inspect |
+| --- | --- | --- |
+| `code-reviewer` | Any code change | Trace intended behavior, affected callers and repository rules. Flag concrete regressions with a location and impact. |
+| `silent-failure-hunter` | Error handling, fallback, retries, async work or state handoffs change | Follow errors through to the caller and any visible status. Check for false success, stale state, discarded errors and unreported partial writes. |
+| `pr-test-analyzer` | Behavior, contracts or tests change | Connect assertions to observable acceptance criteria. Check whether failure, edge and regression cases would fail if the behavior were broken. For a dashboard handoff, check the resulting visible status as well as the state writer. |
+| `type-design-analyzer` | Types, schemas or data boundaries change | Check whether types and runtime validation enforce the same invariants, including invalid or missing input and compatibility with existing callers. |
+| `comment-analyzer` | Comments, docstrings or API contracts change | Compare the stated guarantees and examples with the current code and observable behavior. |
+| `code-simplifier` | The implementation already meets acceptance and contains material complexity in scope | Record a read-only suggestion with a concrete maintenance impact. If a simplification is authorized and implemented, review and verify the resulting diff. |
+
+The assigned Matreshka reviewer can perform every listed check in Codex. When Claude Code exposes an already installed Toolkit reviewer, the controller may route a matching read-only check directly within the existing reviewer budget if the host can enforce the same scope, permissions and isolation. Keep the bundled checklist as the default in other hosts. Record the method actually used and consolidate the evidence into the ordinary review decision. Keep the focused re-review limited to confirmed findings, the fix diff and covering evidence.
+
+[Anthropic PR Review Toolkit documentation](https://github.com/anthropics/claude-plugins-official/tree/main/plugins/pr-review-toolkit)
+
 ### Specification and behavior
 
 - Map each acceptance criterion to code and evidence.

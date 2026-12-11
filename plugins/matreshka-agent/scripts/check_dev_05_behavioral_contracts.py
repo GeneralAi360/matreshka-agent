@@ -54,6 +54,8 @@ REQUIRED_CASES = {
         "implementation-detects-design-contract-change",
     },
     "skills/reviewing-agent-work/evals/evals.json": {
+        "pr-toolkit-review-local-dashboard-handoff",
+        "pr-toolkit-targeted-rereview",
         "design-review-detects-screen-drift",
         "design-review-uncheckable-visual-feel",
     },
@@ -151,6 +153,9 @@ STATIC_MARKERS = {
         "static parseability",
     ),
     "skills/reviewing-agent-work/references/review-checklist.md": (
+        "PR Review Toolkit",
+        "silent-failure-hunter",
+        "pr-test-analyzer",
         "Design, anti-slop, and interaction craft",
         "Select / dropdown / menu / popover open-state review",
         "Ordinary local CRUD/settings persistence is not automatically `S-ATOMIC-EFFECT`",
@@ -175,6 +180,7 @@ STATIC_MARKERS = {
         "post-hoc G2 audit",
     ),
     "skills/orchestrating-subagent-work/SKILL.md": (
+        "PR Review Toolkit",
         "DELIVERY_STATUS",
         "RUN_RIGOR",
         "RIGOR_DEGRADATIONS",
