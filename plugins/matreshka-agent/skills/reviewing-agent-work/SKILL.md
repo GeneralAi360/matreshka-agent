@@ -27,7 +27,7 @@ Treat implementer report, profile, area docs, cached topology, screenshots, prot
 
 ## Perform one consolidated pass
 
-Read [review checklist](references/review-checklist.md). Check applicable dimensions:
+Read [review checklist](references/review-checklist.md), including the Anthropic PR Review Toolkit checks. Apply the checks relevant to the reviewed diff and record them in the same report. Check applicable dimensions:
 
 - task-local user intent / exact `U-` quote;
 - acceptance/non-goals;
