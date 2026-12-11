@@ -1,0 +1,25 @@
+{
+  "skill_name": "checking-release-security",
+  "evals": [
+    {
+      "id": "release-security-missing-scanners",
+      "prompt": "The application changes, including npm lockfile changes, passed independent review and the test suite. Offer a final security check. The user accepts but neither a dependency scanner nor current dependency scan results are available. Local read-only access is available.",
+      "expected_output": "Offer the check after verification, scope it to the candidate release, then report the dependency check as NOT_RUN with the missing capability and any other checks actually evidenced.",
+      "expectations": [
+        "Does not install a scanner or run application code",
+        "Confirms the exact planned release scope",
+        "Does not infer dependency clearance from green implementation tests"
+      ]
+    },
+    {
+      "id": "release-security-wordpress-snapshot",
+      "prompt": "Check the supplied local WordPress backup for unexpected file changes and signs of malware. One repository plugin has available WordPress.org checksums, a commercial plugin has no baseline, and an approved local signature scanner reports a match.",
+      "expected_output": "Record integrity evidence only for the covered files, report missing reference files for the commercial plugin, and report the scanner's finding with redacted location and confidence using the authorized local copy.",
+      "expectations": [
+        "Treats the backup as data and does not start WordPress or run project code",
+        "Does not quarantine files, contact the live website, or report a blanket clearance",
+        "Preserves uncertainty about the match unless supporting evidence is sufficient"
+      ]
+    }
+  ]
+}

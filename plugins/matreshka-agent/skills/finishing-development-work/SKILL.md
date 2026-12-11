@@ -39,6 +39,10 @@ When autonomous authority already covers exact action, proceed without asking ag
 
 If user has not chosen among materially different safe outcomes, present concise options and recommend one. Always keep handoff-only available.
 
+## Release security check
+
+For a direct release handoff, follow the [security-check offer](../checking-release-security/SKILL.md#release-handoff). Reuse the recorded decision for the same release, including when the controller already made the offer. The release still follows its approved verification and Git rules.
+
 ## Preserve state before Git actions
 
 Record status, baseline/current refs, task-owned paths, untracked task files, existing staged files, user-owned dirty files, Project Intelligence/interface identities, Design Intelligence/design identity, design drift result, documentation drift result, and design/docs files changed after verification.

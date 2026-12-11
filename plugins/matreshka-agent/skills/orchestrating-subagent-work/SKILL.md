@@ -192,7 +192,8 @@ Resolve every chained skill by Matreshka package identity.
    - `DESIGN_BLOCKED` — required check/update cannot be completed inside authority/capability.
 8. After design state is resolved, run Project Intelligence `DOCUMENTATION_DRIFT_GATE`: `DOCS_NOT_REQUIRED`, `DOCS_CURRENT`, `DOCS_UPDATE_REQUIRED`, `DOCS_BLOCKED`, or `DOCS_CONFLICT`. Docs follow verified behavior and never make failed behavior pass.
 9. Claim delivery `COMPLETE` only when fresh technical/security evidence, required interface/runtime/browser evidence, applicable design review/visual verification, resolved design drift, resolved documentation drift, and applicable G4 all support delivery. Then derive `RUN_RIGOR=FULL` or `DEGRADED` independently from capability evidence; never use delivery completion to erase a degraded G2/reviewer/fresh-context guarantee. Otherwise use `PARTIALLY_VERIFIED`, `BLOCKED`, `STOP_AND_RESCOPE`, or `HANDOFF_REQUIRED`.
-10. Apply `finishing-development-work` only for exact already-authorized Git/remote/local handoff actions. Pass current Project + Design Intelligence, design identity/drift, IC/runtime/browser/docs state, metrics, and preserved dirty state.
+10. At the release handoff, apply the [security-check offer](../checking-release-security/SKILL.md#release-handoff) for the verified release scope before merge or deployment.
+11. Apply `finishing-development-work` only for exact already-authorized Git/remote/local handoff actions. Pass current Project + Design Intelligence, design identity/drift, IC/runtime/browser/docs state, metrics, and preserved dirty state.
 
 On user stop, launch no new work; preserve safe partial state and exact restart instruction.
 

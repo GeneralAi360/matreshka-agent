@@ -14,6 +14,10 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 REQUIRED_CASES = {
+    "skills/checking-release-security/evals/evals.json": {
+        "release-security-missing-scanners",
+        "release-security-wordpress-snapshot",
+    },
     "skills/building-end-to-end/evals/evals.json": {
         "bootstrap-mixed-stack-independent-hosting",
         "bootstrap-integrated-existing-server",
@@ -106,6 +110,13 @@ REQUIRED_CI_MARKERS = (
 )
 
 STATIC_MARKERS = {
+    "skills/checking-release-security/SKILL.md": (
+        "Release handoff",
+        "NOT_RUN",
+        "WordPress",
+        "Gitleaks",
+        "security.checks",
+    ),
     "skills/designing-product-experience/references/anti-slop.md": (
         "Product UI language",
         "Dropdown / select / popover quality gate",
@@ -175,6 +186,7 @@ STATIC_MARKERS = {
         "post-hoc G2 audit",
     ),
     "skills/orchestrating-subagent-work/SKILL.md": (
+        "checking-release-security/SKILL.md#release-handoff",
         "DELIVERY_STATUS",
         "RUN_RIGOR",
         "RIGOR_DEGRADATIONS",

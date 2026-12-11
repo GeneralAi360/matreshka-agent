@@ -137,7 +137,7 @@ Existing repository E2E first. Personal browser profile/ambient session запр
 
 G4 получает source brief + actual product + разрешённые observations и не читает spec/manifest/plan/Project Intelligence/`DESIGN.md`/prototypes/design reports/dashboard.
 
-## Одиннадцать bundled skills
+## Двенадцать bundled skills
 
 | Skill | Назначение |
 | --- | --- |
@@ -151,6 +151,7 @@ G4 получает source brief + actual product + разрешённые obser
 | `debugging-systematically` | root cause |
 | `reviewing-agent-work` | independent code/security/interface/design review |
 | `verifying-development-work` | technical/security/E2E/visual/G4 evidence |
+| `checking-release-security` | read-only source, dependency, secret and artifact checks before release |
 | `finishing-development-work` | design/docs drift + authorized Git/remote/handoff |
 
 Прямой design-вызов:
@@ -210,7 +211,7 @@ python3 -B plugins/matreshka-agent/scripts/doctor_dev_05.py \
   plugins/matreshka-agent --marketplace-root .
 ```
 
-`validate_dev_05.py` переиспользует proven 0.4 package validator core, но расширяет development inventory до 11 skills/11 Codex wrappers.
+`validate_dev_05.py` переиспользует proven 0.4 package validator core, но расширяет development inventory до 12 skills/12 Codex wrappers.
 
 `check_dev_05.py` проверяет static cross-component wiring: Build→Controller→Design→Spec→Plan→Implement→Review→Verify→Finish/Recovery/Dashboard.
 

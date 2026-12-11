@@ -453,6 +453,7 @@ def render_state(prefix: str, state: dict[str, Any]) -> str:
 
 
 SKILL_TITLES = {
+    "checking-release-security": "Безопасность перед выпуском",
     "building-end-to-end": "Ведение проекта", "debugging-systematically": "Поиск причины ошибки",
     "designing-product-experience": "Проектирование интерфейса", "finishing-development-work": "Передача результата",
     "implementing-with-tests": "Разработка с тестами", "orchestrating-subagent-work": "Координация исполнителей",

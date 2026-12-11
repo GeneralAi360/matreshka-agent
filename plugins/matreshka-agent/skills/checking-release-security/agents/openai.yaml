@@ -1,0 +1,6 @@
+interface:
+  display_name: "Проверка безопасности перед выпуском · Matreshka Agent"
+  short_description: "Проверка кода, секретов, зависимостей и файлов"
+  default_prompt: "Use $checking-release-security to review this release scope for security issues using available read-only tools."
+policy:
+  allow_implicit_invocation: true
