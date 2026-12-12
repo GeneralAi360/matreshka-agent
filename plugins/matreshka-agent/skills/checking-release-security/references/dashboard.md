@@ -1,0 +1,28 @@
+# Publish security results
+
+Only the controller publishes to the [current run](../../building-end-to-end/references/run-observability.md#security-results-in-the-dashboard) using existing run-state authority. Keep evidence provenance, applicable policy, verdicts and history in the ledger. If the dashboard is unavailable, give the same redacted results inline and state what could not be saved.
+
+1. At selection create one `PENDING` row per applicable proof. Reuse the same `id` across changes and rechecks for that component and control. Keep the reason for a scope exclusion in the ledger. Never count an unaccepted offer as a required check.
+2. From the trusted package run `python3 -B <plugin>/scripts/sync_run_state.py <run-dir> --progress-stdin` with a JSON event. Use the current `runId` and `progressRevision` as `expectedRevision`, defaulting the revision to zero. Send `securityChecks` independently or with a [task transition](../../building-end-to-end/references/task-progress.md). Use complete rows. Other IDs persist. On legacy runs with only totals, reconstruct the full inventory from evidence before replacing the totals.
+3. Reread the same run's revision and affected `security.checks` before claiming publication. Reconcile stale revisions with the ledger. Do not invent task or stage transitions. Invalidate stale proof with `PENDING` when inputs change. Keep unresolved findings in view until a recheck. Never infer success from refreshing the page.
+4. Use short human titles and summaries in the project language, plus `titleEn` and `summaryEn` when available. For a gap or issue explain its effect on release and the next step. Only `FINDINGS` carries an array of confirmed findings with `title` and optionally `titleEn`. Keep raw logs, paths containing personal data, tokens, cookies and internal IDs out of visible copy.
+5. Keep a confirmed issue on its original row until fresh proof resolves it. If a recheck cannot run, report the remaining issue and the new limitation in its summary. Record the failed attempt in the ledger. Do not clear findings with `PENDING` or `NOT_RUN`.
+
+| Report status | Dashboard | Required detail |
+| --- | --- | --- |
+| `PENDING` | `PENDING` | Selected and awaiting proof |
+| `PASS` | `PASS` | What the evidence demonstrated |
+| `FINDINGS` | `FAIL` | Scope and one redacted entry per confirmed issue |
+| `REVIEW_NEEDED` | `BLOCKED` | What needs confirmation and why |
+| `NOT_RUN` | `BLOCKED` | Missing capability, failed check or absent current evidence |
+
+`requiredForRelease` defaults to true for a new row. Use false only for explicitly supplementary coverage or a non-blocking observation outside required controls. A confirmed release blocker must be marked required. Required checks cannot be downgraded by a progress update. An incomplete required row withdraws stale success. Only the controller can restore readiness after verification.
+
+Example with an already registered Node.js result and a new Python coverage gap in the same run
+
+```json
+{"runId":"catalog","expectedRevision":4,"securityChecks":[
+  {"id":"S-01","title":"Права доступа в Node.js","titleEn":"Access controls in Node.js","status":"PASS","summary":"Проверка подтвердила, что гость не получает закрытые записи.","summaryEn":"The check confirmed that guests cannot read private records."},
+  {"id":"S-02","title":"Зависимости Python","titleEn":"Python dependencies","status":"NOT_RUN","summary":"Нет отчёта по текущим версиям библиотек. Нужна повторная проверка в CI.","summaryEn":"No report covers the current library versions. Rerun the dependency check in CI."}
+]}
+```

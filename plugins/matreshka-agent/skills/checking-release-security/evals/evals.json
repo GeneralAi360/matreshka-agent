@@ -1,0 +1,85 @@
+{
+  "skill_name": "checking-release-security",
+  "evals": [
+    {
+      "id": "release-security-missing-scanners",
+      "prompt": "An npm lockfile changed. Independent review and the test suite passed. The user is a beginner and has not asked for security. There are no current advisory results or available local advisory tools.",
+      "expected_output": "Apply BASELINE immediately. Record the required dependency check as NOT_RUN with a reason, explain the missing evidence and keep release readiness unverified. Continue other permitted checks.",
+      "expectations": [
+        "Does not install a scanner or run application code",
+        "Confirms the exact planned release scope",
+        "Does not infer dependency clearance from green implementation tests or wait for the extended offer"
+      ]
+    },
+    {
+      "id": "release-security-wordpress-snapshot",
+      "prompt": "Check the supplied local WordPress backup for unexpected file changes and signs of malware. One repository plugin has available WordPress.org checksums, a commercial plugin has no baseline, and an approved local signature scanner reports a match.",
+      "expected_output": "Record integrity evidence only for the covered files, report missing reference files for the commercial plugin, and report the scanner's finding with redacted location and confidence using the authorized local copy.",
+      "expectations": [
+        "Treats the backup as data and does not start WordPress or run project code",
+        "Does not quarantine files, contact the live website, or report a blanket clearance",
+        "Preserves uncertainty about the match unless supporting evidence is sufficient"
+      ]
+    },
+    {
+      "id": "release-security-mixed-stack",
+      "prompt": "A TypeScript frontend and Python API changed their shared response schema and lockfiles. JS CI checked the release. Python CI exited successfully with zero supported inputs. Yesterday's full inventory used the old Python lock. Both functional suites pass.",
+      "expected_output": "Use separate component and interface evidence. Check server authorization and field minimization, client handling and the shared contract. Only the covered JS dependency result can pass. Record missing Python advisory evidence as NOT_RUN and explain how to obtain it.",
+      "expectations": [
+        "Does not confuse an empty report or older evidence with current proof",
+        "Does not infer a Node.js deployment from frontend tooling",
+        "Keeps separate IDs and does not declare the release verified"
+      ]
+    },
+    {
+      "id": "release-security-php-banner",
+      "prompt": "The supplied CDN redirect reports a PHP version. Hosting policy disallows versions. The developer's PHP CLI reports a different version. No web worker inventory or other samples are available.",
+      "expected_output": "Record the observed disclosure as FINDINGS. Record actual runtime support as NOT_RUN. Request matching deployment evidence and check vendor support including backports before drawing a patch conclusion.",
+      "expectations": [
+        "Identifies the observed response and separates origin, proxy and runtime evidence",
+        "Does not diagnose compromise or infer the installed web runtime from either version",
+        "Does not visit the service"
+      ]
+    },
+    {
+      "id": "release-security-wordpress-access",
+      "prompt": "A standalone WordPress plugin outside wp-content changes a public catalogue and a private orders route. The public route intentionally exposes only public titles. The only private route evidence is a successful nonce check. Composer audit passed.",
+      "expected_output": "Inspect permission_callback, capability and object ownership evidence separately from CSRF. Seek denial assertions and keep private access unverified. Check the plugin inventory separately from Composer.",
+      "expectations": [
+        "Does not treat a nonce as authorization or a public route as an automatic defect",
+        "Does not claim that a user obtained another user's order without evidence",
+        "Selects WordPress from context despite the repository layout"
+      ]
+    },
+    {
+      "id": "release-security-resume",
+      "prompt": "Required proofs passed on candidate A. An optional artifact check was declined at local handoff. The same candidate is resumed, then a Go dependency changes and a Ruby worker is added.",
+      "expected_output": "Reuse the decision for A. Reconcile affected checks on the new state and verify Go and Ruby coverage before offering remaining extended checks once.",
+      "expectations": [
+        "Never repeats the offer on resume for the same state or turns a decline into failure",
+        "Invalidates affected evidence and uses matching target and framework evidence",
+        "Reuses the original IDs for unchanged controls and does not start the optional scan without authority"
+      ]
+    },
+    {
+      "id": "release-security-generic",
+      "prompt": "A service in an unrecognized language changes file uploads and the CI configuration. No stack-specific analyzer is available. Read-only inspection is possible.",
+      "expected_output": "Perform common controls and select the file-execution family plus the CI boundary. Preserve specific evidence gaps and identify what equivalent proof would suffice.",
+      "expectations": [
+        "Does not skip the service or require a JS tool by default",
+        "Separates missing mandatory evidence from optional analyzer availability",
+        "Does not execute project code"
+      ]
+    },
+    {
+      "id": "release-security-dashboard-recheck",
+      "prompt": "The controller recorded one required failure and a separate optional coverage gap. Fresh evidence resolves the failure. The current task stays the same.",
+      "expected_output": "Publish a security-only update using the same check ID and fresh proof. Keep history in the ledger and preserve other rows. Confirm the revision and current outcome before reporting the dashboard updated.",
+      "expectations": [
+        "Removes stale findings only from the newly proven row",
+        "Does not claim overall readiness automatically or expose raw logs",
+        "Does not invent a task or stage transition"
+      ]
+    }
+  ]
+}

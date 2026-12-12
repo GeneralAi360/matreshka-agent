@@ -188,6 +188,31 @@ def main() -> int:
 
     require(workflow, "check_security_hardening.py", "CI security hardening wiring", failures)
 
+    from security_profiles import profiles
+
+    cases = [
+        (["web/app.tsx", "api/main.py", "wp-content/plugins/store/main.php"],
+         {"javascript", "python", "php", "wordpress"}),
+        (["api/pyproject.toml", "web/pnpm-lock.yaml", "api/uv.lock"], {"python", "javascript"}),
+        (["backend/composer.lock"], {"php"}),
+        (["WP-CONTENT\\themes\\shop\\code.js"], {"wordpress", "php", "javascript"}),
+        (["go.mod", "Gemfile.lock", "Cargo.lock", "Project.csproj", "pom.xml", "native/main.cpp"],
+         {"go", "ruby", "rust", "dotnet", "jvm", "native"}),
+        (["Dockerfile.prod", "deploy/main.tf", "nginx.conf"], {"infrastructure", "web"}),
+        (["public/index.html"], {"web"}),
+        (["other/service.exs"], {"generic"}),
+        (["server.mjs", "other/service.exs"], {"javascript", "generic"}),
+    ]
+    for files, expected in cases:
+        if set(profiles(files)) != expected:
+            failures.append(f"security profile selection failed for {files}")
+    for invalid in [[], "main.py", [None], ["../other.py"], ["C:\\outside.php"], ["a\nb"]]:
+        try:
+            profiles(invalid)
+        except ValueError:
+            continue
+        failures.append("security profiles accepted an invalid inventory")
+
     if failures:
         print(f"Matreshka security hardening: FAIL ({len(failures)} finding(s))")
         for failure in failures:
@@ -195,6 +220,7 @@ def main() -> int:
         return 1
 
     print("Matreshka security hardening: PASS")
+    print(f"- {len(cases)} stack selection cases and malformed inventory rejections")
     print("- S-AUTH-HARDENING: auto-selected for password/privileged auth")
     print("- S-FILE-EXECUTION: upload storage cannot become executable code")
     print("- S-ATOMIC-EFFECT: concurrent/replay value effects require atomic proof without over-triggering ordinary CRUD")

@@ -120,7 +120,7 @@ Design is part of the engineering workflow, not post-hoc polish.
 5. For drift-prone producer/consumer seams create/freeze one controller-owned `IC-xx` before dependent writer dispatch.
 6. For each UI task require a `DESIGN_CONTEXT_SET`: current design identity plus only relevant personality/layout/typography/spacing/color/component/state/responsive/accessibility/motion/invariant rules. Backend-only tasks receive no design payload unless a user-facing contract truly depends on it.
 7. Use existing project design system/component library first, then compatible shared components, then repository-approved accessible primitives. New UI/motion dependencies remain separate permission/network decisions.
-8. Map every selected `S-` to task/negative proof/review/verification owner.
+8. Apply the [mandatory security baseline](../checking-release-security/SKILL.md#mandatory-baseline) in every mode, including small tasks and existing projects. Select checks for each affected component and shared boundary. Map every selected `S-` to task/negative proof/review/verification owner. Register pending rows once.
 9. Run G3 before first product-code write: live `U-`→task+proof, every product task→`U-`/`S-`/justified enabling step, task has one primary area/context, UI task has frozen design identity/context, and every required cross-area seam has one shared contract.
 10. Select specialists only when useful. `DESIGN_ENGINEER` routes through `designing-product-experience`; `DESIGN_REVIEWER` is read-only; `UI_SPECIALIST` implements inside the frozen design contract. Specialist routing does not add agent/turn budget or permission.
 11. Return `SPLIT_REQUIRED`, `CONTEXT_TOO_BROAD`, `DESIGN_BLOCKED`, or `DESIGN_CHANGED` rather than hiding a design/interface/context boundary.
@@ -178,7 +178,7 @@ If independence/fresh-context guarantees are unavailable, declare degradation in
 Resolve every chained skill by Matreshka package identity.
 
 1. Run `implementing-with-tests` for write tasks, `debugging-systematically` only for unknown cause, `reviewing-agent-work` for independent review, and `verifying-development-work` for fresh technical/security evidence.
-2. Technical/security verification remains mandatory and is not replaced by Project Intelligence, Design Intelligence, docs, screenshots, Browser E2E, or G4.
+2. Technical/security verification remains mandatory and is not replaced by Project Intelligence, Design Intelligence, docs, screenshots, Browser E2E, or G4. During `VERIFY` run `checking-release-security` in `BASELINE` mode through the existing verifier without asking the user or adding a reviewer. Reconcile coverage with the actual diff and publish [security results](../checking-release-security/references/dashboard.md) as they arrive. A missing required result prevents `VERIFIED` and `COMPLETE`.
 3. When browser E2E is applicable, prefer repository-native E2E and obey browser/process/port/test-data/destructive permissions. `E2E PASS` never implies visual-design or G4 PASS.
 4. For UI-bearing work with trustworthy authorized visual tooling, run `VISUAL_DESIGN_CHECK` separately. It compares actual representative screens/states/viewports against the frozen design contract and records `DESIGN_VERIFICATION: PASS | PARTIAL | FAIL | BLOCKED | UNCHECKABLE`. It does not fix anything.
 5. Run G4 only after sufficient technical/security evidence. G4 gets source brief + actual product + permitted observation capability only. It must not read spec, U-manifest, plan/tasks, Project Intelligence, `DESIGN.md`, prototypes, design review/visual reports, interface coordination files, progress/dashboard, or completion claims.
@@ -192,7 +192,8 @@ Resolve every chained skill by Matreshka package identity.
    - `DESIGN_BLOCKED` — required check/update cannot be completed inside authority/capability.
 8. After design state is resolved, run Project Intelligence `DOCUMENTATION_DRIFT_GATE`: `DOCS_NOT_REQUIRED`, `DOCS_CURRENT`, `DOCS_UPDATE_REQUIRED`, `DOCS_BLOCKED`, or `DOCS_CONFLICT`. Docs follow verified behavior and never make failed behavior pass.
 9. Claim delivery `COMPLETE` only when fresh technical/security evidence, required interface/runtime/browser evidence, applicable design review/visual verification, resolved design drift, resolved documentation drift, and applicable G4 all support delivery. Then derive `RUN_RIGOR=FULL` or `DEGRADED` independently from capability evidence; never use delivery completion to erase a degraded G2/reviewer/fresh-context guarantee. Otherwise use `PARTIALLY_VERIFIED`, `BLOCKED`, `STOP_AND_RESCOPE`, or `HANDOFF_REQUIRED`.
-10. Apply `finishing-development-work` only for exact already-authorized Git/remote/local handoff actions. Pass current Project + Design Intelligence, design identity/drift, IC/runtime/browser/docs state, metrics, and preserved dirty state.
+10. At the release handoff, apply the [extended security-check offer](../checking-release-security/SKILL.md#release-handoff) for the verified release scope before merge or deployment. Reopen verification for confirmed release blockers. Report additional coverage gaps separately.
+11. Apply `finishing-development-work` only for exact already-authorized Git/remote/local handoff actions. Pass current Project + Design Intelligence, design identity/drift, IC/runtime/browser/docs state, metrics, and preserved dirty state.
 
 On user stop, launch no new work; preserve safe partial state and exact restart instruction.
 

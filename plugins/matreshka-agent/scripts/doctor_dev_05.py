@@ -10,8 +10,7 @@ from types import ModuleType
 
 sys.dont_write_bytecode = True
 
-DESIGN_SKILL = "designing-product-experience"
-DESIGN_WRAPPER = "matreshka-design.md"
+from validate_dev_05 import configure_dev_05
 
 
 def load_module(name: str, path: Path) -> ModuleType:
@@ -29,14 +28,7 @@ def load_dev_validator(plugin_root: Path) -> ModuleType:
         "matreshka_validate_package_04_for_dev_doctor",
         plugin_root / "scripts" / "validate_package.py",
     )
-    skills = tuple(validator.REQUIRED_SKILLS)
-    if DESIGN_SKILL not in skills:
-        pivot = skills.index("specifying-software-work") if "specifying-software-work" in skills else 2
-        skills = skills[:pivot] + (DESIGN_SKILL,) + skills[pivot:]
-    validator.REQUIRED_SKILLS = skills
-    wrappers = dict(validator.CODEX_PROMPT_WRAPPERS)
-    wrappers[DESIGN_WRAPPER] = DESIGN_SKILL
-    validator.CODEX_PROMPT_WRAPPERS = wrappers
+    configure_dev_05(validator)
     return validator
 
 

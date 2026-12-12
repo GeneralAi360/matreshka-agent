@@ -15,7 +15,7 @@
   "interface": {
     "displayName": "Matreshka Agent",
     "shortDescription": "Build end-to-end or run individual verified coding workflows.",
-    "longDescription": "A permission-aware controller and eleven portable skills for plain-language end-to-end builds, durable UX/UI design contracts, security-by-design specifications, plans, implementation, review, verification, and verified handoff.",
+    "longDescription": "A permission-aware controller and twelve portable skills for plain-language end-to-end builds, durable UX/UI design contracts, security-by-design specifications, plans, implementation, review, verification, release security checks, and verified handoff.",
     "developerName": "Matreshka Agent contributors",
     "category": "Developer Tools",
     "capabilities": [

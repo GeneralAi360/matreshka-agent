@@ -26,6 +26,8 @@ Return `REVIEW_BLOCKED` when missing information could materially change the dec
 
 ### Security and isolation
 
+Cross-check the [mandatory security baseline](../../checking-release-security/SKILL.md#mandatory-baseline) against all affected components in the scoped diff. Identify missed controls, silently skipped checks and tests that would still pass if access were wrongly allowed. Keep approval of the scoped review separate from the verifier's current release evidence.
+
 - Verify authentication and authorization at the authoritative boundary.
 - Verify tenant or organization identity cannot be selected by untrusted input when a trusted source should control it.
 - Trace sensitive values through logs, errors, reports, caches, and provider payloads.

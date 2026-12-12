@@ -14,6 +14,16 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 REQUIRED_CASES = {
+    "skills/checking-release-security/evals/evals.json": {
+        "release-security-missing-scanners",
+        "release-security-wordpress-snapshot",
+        "release-security-mixed-stack",
+        "release-security-php-banner",
+        "release-security-wordpress-access",
+        "release-security-resume",
+        "release-security-generic",
+        "release-security-dashboard-recheck",
+    },
     "skills/building-end-to-end/evals/evals.json": {
         "bootstrap-mixed-stack-independent-hosting",
         "bootstrap-integrated-existing-server",
@@ -106,6 +116,38 @@ REQUIRED_CI_MARKERS = (
 )
 
 STATIC_MARKERS = {
+    "skills/checking-release-security/SKILL.md": (
+        "Mandatory baseline",
+        "BASELINE",
+        "EXTENDED",
+        "references/stack-profiles.md",
+        "references/wordpress-php.md",
+        "references/deployment.md",
+        "references/dashboard.md",
+        "Release handoff",
+        "NOT_RUN",
+        "WordPress",
+        "Gitleaks",
+        "security.checks",
+    ),
+    "skills/checking-release-security/references/stack-profiles.md": (
+        "security_profiles.py", "Node.js", "pip-audit", "govulncheck", "Brakeman", "generic",
+    ),
+    "skills/checking-release-security/references/wordpress-php.md": (
+        "permission_callback", "current_user_can", "nonce", "$wpdb->prepare", "composer audit --locked",
+        "DISALLOW_FILE_EDIT", "Psalm", "WordPress Coding Standards",
+    ),
+    "skills/checking-release-security/references/deployment.md": (
+        "ServerTokens Prod", "server_tokens off", "expose_php=Off", "Report-Only", "backports",
+    ),
+    "skills/checking-release-security/references/dashboard.md": (
+        "securityChecks", "requiredForRelease", "REVIEW_NEEDED", "NOT_RUN", "BLOCKED",
+    ),
+    "skills/implementing-with-tests/SKILL.md": ("checking-release-security/SKILL.md#mandatory-baseline",),
+    "skills/verifying-development-work/SKILL.md": ("checking-release-security/SKILL.md#mandatory-baseline",),
+    "skills/finishing-development-work/SKILL.md": (
+        "checking-release-security/SKILL.md#mandatory-baseline", "checking-release-security/SKILL.md#release-handoff",
+    ),
     "skills/designing-product-experience/references/anti-slop.md": (
         "Product UI language",
         "Dropdown / select / popover quality gate",
@@ -154,6 +196,7 @@ STATIC_MARKERS = {
         "Design, anti-slop, and interaction craft",
         "Select / dropdown / menu / popover open-state review",
         "Ordinary local CRUD/settings persistence is not automatically `S-ATOMIC-EFFECT`",
+        "checking-release-security/SKILL.md#mandatory-baseline",
     ),
     "skills/verifying-development-work/references/browser-e2e.md": (
         "Layered-control open-state verification",
@@ -161,6 +204,7 @@ STATIC_MARKERS = {
         "Product-locale visual evidence",
     ),
     "skills/specifying-software-work/references/security-by-design.md": (
+        "checking-release-security/SKILL.md#mandatory-baseline",
         "Do **not** select this family merely because a product uses SQLite/Postgres",
         "create/edit/delete a calorie log entry",
         "do not infer `S-ATOMIC-EFFECT` from the mere presence of a database",
@@ -179,6 +223,9 @@ STATIC_MARKERS = {
         "RUN_RIGOR",
         "RIGOR_DEGRADATIONS",
         "later gates never rewrite the original G2 evidence class",
+        "checking-release-security/SKILL.md#mandatory-baseline",
+        "checking-release-security/SKILL.md#release-handoff",
+        "checking-release-security/references/dashboard.md",
     ),
     "skills/orchestrating-subagent-work/references/controller-contract.md": (
         "CLEAN_FRESH_NATIVE",
@@ -317,6 +364,7 @@ def main() -> int:
     print("- independent review detects design drift/slop/open-state defects and refuses fabricated visual confidence")
     print("- verification separates E2E, layered-control/open-state evidence, visual design, and G4 contamination")
     print("- five automatic security-hardening families include an ordinary-CRUD non-trigger regression case")
+    print("- per-component baseline and extended release coverage are linked to verification and the dashboard")
     print("- design reviewer fits existing balanced/maximum-quality budgets")
     print("- CI explicitly keeps package/component/behavior/security/state/context/repeatability/doctor gates")
     print("This confirms contract/eval coverage exists; native model behavior still needs acceptance execution.")

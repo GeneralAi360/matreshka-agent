@@ -51,6 +51,8 @@
 
 - Решение code/security/design review: `<решение и blocking findings>`
 - Technical/security verification: `<вердикт>`
+- Безопасность по компонентам — <что проверено, что найдено, что не удалось проверить, влияние на выпуск и следующий шаг>
+- Расширенная проверка — <решение, версия и результат либо причина пропуска>
 - Browser/E2E, если применимо: `<framework/mode, counts, evidence refs>`
 - Visual design verification, если применимо: `<design identity, viewports/states, verdict, evidence refs>`
 - G4 blind acceptance, если применимо: `<PASS/PARTIAL/FAIL/BLOCKED/HANDOFF_REQUIRED>`

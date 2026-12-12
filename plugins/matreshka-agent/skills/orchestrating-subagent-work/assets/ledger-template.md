@@ -284,6 +284,14 @@ Design Intelligence/`DESIGN.md` is durable UX/UI context and bounded evidence. I
 - Documentation drift gate runs after design reconciliation and verified current behavior; docs never substitute for technical/security evidence.
 - Blind acceptance follows sufficient technical/security/design evidence when G4 applies; G4 must not read `DESIGN.md`, design state, review or visual reports.
 
+### Security evidence
+
+| S-ID | Task and component | Control and forbidden outcome | Required for release | State and scope | Method, data date and evidence | Result | Finding, limitation or next check | Owner |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| {{S_ID}} | {{TASK_AREA}} | {{CONTROL}} | {{YES_NO}} | {{REVISION_OR_DIGEST}} | {{SAFE_PROOF}} | {{RESULT}} | {{REDACTED_NOTE}} | {{OWNER}} |
+
+Preserve history across rechecks and project only the current outcome per ID. Record the extended check offer, decision and release identity once per relevant state.
+
 ## Workspace and learning
 
 - Run worktree: {{PATH_BRANCH_TASK_OWNERSHIP_OR_NONE}}
