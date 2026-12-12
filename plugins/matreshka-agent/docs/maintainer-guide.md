@@ -1,6 +1,6 @@
 # Техническое руководство Matreshka Agent
 
-Matreshka Agent — переносимый permission-aware набор из **одиннадцати bundled skills** для coding agents. Он объединяет source-intent traceability, Project Intelligence, Design Intelligence, Security by Design, планирование, test-first implementation, независимые review/verification, Browser E2E, Visual Design Check, G4 blind acceptance и безопасный finish/handoff.
+Matreshka Agent — переносимый permission-aware набор из **двенадцати встроенных навыков** для coding agents. Он объединяет source-intent traceability, Project Intelligence, Design Intelligence, Security by Design, планирование, test-first implementation, независимые review/verification, Browser E2E, Visual Design Check, G4 blind acceptance и безопасный finish/handoff.
 
 > **Статус:** `0.5 development track` в `main`. Versioned manifests пока намеренно `0.4.0`; это development snapshot, а не release `0.5.0`.
 
@@ -84,6 +84,14 @@ Trigger: metered LLM/image/audio/SMS/voice/email/search/etc. request caused by a
 
 Behavioral matrix: `evals/security-hardening-evals.json`. Static/CI gate: `scripts/check_security_hardening.py`.
 
+## Проверки по компонентам
+
+[Проверка безопасности](../skills/checking-release-security/SKILL.md) применяется в каждом режиме. При постановке задачи контроллер выбирает правила для затронутых компонентов и общих интерфейсов. При проверке результата он сверяет фактические изменения с этим списком. Статус каждой обязательной проверки влияет на готовность. Расширенную проверку предлагают однократно для проверенной версии. Согласие на неё не требуется для базовой проверки.
+
+[Выбор правил](../skills/checking-release-security/references/stack-profiles.md) опирается на структуру проекта, настройки и области ответственности. Локальный помощник `scripts/security_profiles.py` обрабатывает список имён файлов и подсказывает применимые группы правил. Само определение языка не является результатом проверки. Для любого языка действуют общие требования и пять групп защиты по условиям выше.
+
+[Обновление панели](../skills/checking-release-security/references/dashboard.md) принимает результаты через `securityChecks` даже без перехода к следующей задаче. Сначала фиксируется результат в журнале, затем контроллер публикует его и перечитывает состояние. Повторная успешная проверка обновляет ту же строку. Для подтверждения готовности всего проекта контроллер снова проверяет все обязательные условия.
+
 ## Project Intelligence Layer
 
 - P1 `PROJECT_TOPOLOGY` — фактические области проекта;
@@ -151,7 +159,7 @@ G4 получает source brief + actual product + разрешённые obser
 | `debugging-systematically` | root cause |
 | `reviewing-agent-work` | independent code/security/interface/design review |
 | `verifying-development-work` | technical/security/E2E/visual/G4 evidence |
-| `checking-release-security` | read-only source, dependency, secret and artifact checks before release |
+| `checking-release-security` | обязательные проверки по компонентам и дополнительные проверки перед выпуском |
 | `finishing-development-work` | design/docs drift + authorized Git/remote/handoff |
 
 Прямой design-вызов:

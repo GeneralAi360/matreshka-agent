@@ -41,7 +41,7 @@ If user has not chosen among materially different safe outcomes, present concise
 
 ## Release security check
 
-For a direct release handoff, follow the [security-check offer](../checking-release-security/SKILL.md#release-handoff). Reuse the recorded decision for the same release, including when the controller already made the offer. The release still follows its approved verification and Git rules.
+For a direct release handoff confirm [mandatory baseline](../checking-release-security/SKILL.md#mandatory-baseline) evidence for every affected component and current release state. Return uncovered required checks to technical verification before a clean finish. Follow the [extended security-check offer](../checking-release-security/SKILL.md#release-handoff) once. Reuse the controller's recorded decision for the same release. Recheck readiness if extra work identifies a blocker. The release still follows its approved verification and Git rules.
 
 ## Preserve state before Git actions
 

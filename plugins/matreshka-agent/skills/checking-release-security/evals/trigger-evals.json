@@ -2,6 +2,9 @@
   {"query": "Проверь код, зависимости и секреты перед выпуском в main.", "should_trigger": true},
   {"query": "Проверь локальную копию WordPress на признаки вредоносных изменений.", "should_trigger": true},
   {"query": "Run the approved release security scan on this candidate.", "should_trigger": true},
+  {"query": "Выполни обязательную проверку безопасности изменений Node.js и Python.", "should_trigger": true},
+  {"query": "Проверь предоставленный отчёт по заголовкам и версии PHP для WordPress.", "should_trigger": true},
+  {"query": "Напиши текст для раздела о безопасности на сайте.", "should_trigger": false},
   {"query": "Review this PR for readability and test coverage.", "should_trigger": false},
   {"query": "Fix the UI and add a regression test.", "should_trigger": false},
   {"query": "Merge the already verified pull request.", "should_trigger": false}

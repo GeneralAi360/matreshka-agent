@@ -239,8 +239,10 @@ def normalize_security(security: dict[str, Any]) -> None:
         findings = check.get("findings", [])
         if not isinstance(findings, list) or bool(findings) != (status == "FAIL"):
             raise StateError("only a failed check can have findings and must list them")
-        if check.keys() - {"id", "title", "titleEn", "status", "summary", "summaryEn", "findings"}:
+        if check.keys() - {"id", "title", "titleEn", "status", "summary", "summaryEn", "findings", "requiredForRelease"}:
             raise StateError("unrecognized fields in security check")
+        if not isinstance(check.get("requiredForRelease", True), bool):
+            raise StateError("requiredForRelease must be a boolean")
         validate_result_text(check, "title")
         if status != "PENDING" or "summary" in check or "summaryEn" in check:
             validate_result_text(check, "summary")
@@ -252,6 +254,49 @@ def normalize_security(security: dict[str, Any]) -> None:
         raise StateError("applicable security checks conflict with NOT_APPLICABLE")
     security.update(required=len(checks), proved=sum(c["status"] == "PASS" for c in checks),
                     blocked=sum(c["status"] == "BLOCKED" for c in checks))
+
+
+def incomplete_security(state: dict[str, Any]) -> bool:
+    return any(row.get("requiredForRelease", True) and row["status"] != "PASS"
+               for row in (state.get("security") or {}).get("checks", []))
+
+
+def apply_security_checks(state: dict[str, Any], changes: Any) -> None:
+    """Replace complete redacted rows by ID. Do not inherit stale findings or proof."""
+    if not isinstance(changes, list) or not changes or not all(isinstance(row, dict) for row in changes):
+        raise StateError("securityChecks requires a nonempty list of check records")
+    security = state.setdefault("security", {})
+    normalize_security(security)
+    existing = {row["id"]: row for row in security.get("checks", [])}
+    if not existing and security.get("required", 0) > len(changes):
+        raise StateError("reconcile the full legacy security inventory before publishing details")
+    outcomes = {"FINDINGS": "FAIL", "NOT_RUN": "BLOCKED", "REVIEW_NEEDED": "BLOCKED"}
+    rows = []
+    for change in changes:
+        status = change.get("status")
+        if not isinstance(status, str):
+            raise StateError("missing security check status")
+        rows.append({**change, "status": outcomes.get(status, status)})
+    normalize_security({"checks": rows})
+    for row in rows:
+        previous = existing.get(row["id"])
+        if previous:
+            if previous["status"] == "FAIL" and row["status"] in {"PENDING", "BLOCKED"}:
+                raise StateError("retain confirmed findings until a completed recheck")
+            required = previous.get("requiredForRelease", True)
+            if required and not row.get("requiredForRelease", True):
+                raise StateError("cannot silently downgrade a required security check")
+            row.setdefault("requiredForRelease", required)
+        existing[row["id"]] = row
+    if security.get("status") == "NOT_APPLICABLE":
+        security.pop("status")
+    security["checks"] = list(existing.values())
+    normalize_security(security)
+    if incomplete_security(state):
+        # Withdraw stale success. Only the controller can affirm readiness again.
+        for field in ("deliveryStatus", "verification"):
+            if state.get(field) in ("COMPLETE", "PASS", "VERIFIED", "APPROVED"):
+                state[field] = "PARTIALLY_VERIFIED"
 
 
 def normalize_and_validate(state: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
@@ -347,6 +392,9 @@ def normalize_and_validate(state: dict[str, Any]) -> tuple[dict[str, Any], list[
 
     if data.get("security") is not None:
         normalize_security(data["security"])
+        if incomplete_security(data) and (data.get("deliveryStatus") == "COMPLETE"
+                                         or data.get("verification") in ("COMPLETE", "PASS", "VERIFIED", "APPROVED")):
+            raise StateError("delivery and verification require all mandatory security checks to pass")
 
     waiting = data.get("waitingForUser")
     if waiting is not None and (not isinstance(waiting, dict) or not isinstance(waiting.get("question"), str)
@@ -453,7 +501,7 @@ def render_state(prefix: str, state: dict[str, Any]) -> str:
 
 
 SKILL_TITLES = {
-    "checking-release-security": "Безопасность перед выпуском",
+    "checking-release-security": "Проверка безопасности",
     "building-end-to-end": "Ведение проекта", "debugging-systematically": "Поиск причины ошибки",
     "designing-product-experience": "Проектирование интерфейса", "finishing-development-work": "Передача результата",
     "implementing-with-tests": "Разработка с тестами", "orchestrating-subagent-work": "Координация исполнителей",
@@ -709,10 +757,10 @@ def apply_progress(state: dict[str, Any], event: dict[str, Any]) -> None:
     if not isinstance(event, dict) or not event.get("runId") or event["runId"] != state.get("runId"):
         raise StateError("progress belongs to a different or unidentified run")
     text_fields = {"nextAction", "lastVerifiedCheckpoint"}
-    allowed = {"runId", "expectedRevision", "tasks", "stages", "waitingForUser"}
+    allowed = {"runId", "expectedRevision", "tasks", "stages", "waitingForUser", "securityChecks"}
     allowed.update(text_fields | {key + "En" for key in text_fields})
-    if event.keys() - allowed or not (event.get("tasks") or event.get("stages")):
-        raise StateError("progress requires a task or stage transition and known fields")
+    if event.keys() - allowed or not (event.get("tasks") or event.get("stages") or event.get("securityChecks")):
+        raise StateError("progress requires a task, stage or security update and known fields")
     revision = state.get("progressRevision", 0)
     expected = event.get("expectedRevision")
     if type(expected) is not int or expected < 0 or type(revision) is not int:
@@ -722,8 +770,12 @@ def apply_progress(state: dict[str, Any], event: dict[str, Any]) -> None:
         return  # Safe retry, including after an interrupted HTML write.
     if expected != revision:
         raise StateError("stale progress revision; reread the current run before retrying")
+    if "securityChecks" in event:
+        apply_security_checks(state, event["securityChecks"])
     stamp = now_iso()
     for group in ("tasks", "stages"):
+        if group not in event:
+            continue
         changes = event.get(group, [])
         if not isinstance(changes, list):
             raise StateError(f"{group} changes must be an array")
@@ -1026,6 +1078,59 @@ def self_test() -> int:
         legacy, _ = normalize_and_validate({**base_state(), "security": counts})
         checks.append(("legacy security totals preserved without invented details", legacy["security"] == counts
                        and "Individual check results have not been recorded" in render_summary(legacy)))
+        with TemporaryDirectory() as sec_dir:
+            work = Path(sec_dir)
+            state_file, panel = work / STATE_FILE, work / HTML_FILE
+            state_file.write_text(render_state("", done), encoding="utf-8")
+            panel.write_text(template, encoding="utf-8")
+            first = {"runId": done["runId"], "expectedRevision": 0, "securityChecks": [
+                passed_check, {**blocked_check, "status": "NOT_RUN", "requiredForRelease": False}]}
+            _, optional = sync(work, first)
+            checks.append(("optional coverage gap keeps the verified scope",
+                           optional["deliveryStatus"] == "COMPLETE" and optional["security"]["blocked"] == 1))
+            second = {"runId": done["runId"], "expectedRevision": 1, "securityChecks": [
+                {**failed_check, "status": "FINDINGS"}, {**pending_check, "status": "REVIEW_NEEDED",
+                 "summary": "Awaiting confirmation."}]}
+            _, reopened = sync(work, second)
+            checks.append(("required findings reopen delivery and preserve unrelated checks",
+                           reopened["deliveryStatus"] == reopened["verification"] == "PARTIALLY_VERIFIED"
+                           and reopened["security"]["required"] == 4 and reopened["security"]["blocked"] == 2
+                           and reopened["tasks"] == done["tasks"] and reopened["stages"] == done["stages"]
+                           and "Unexpected &lt;field&gt;" in panel.read_text(encoding="utf-8")))
+            checks.append(("replaying a security event is idempotent",
+                           sync(work, second)[1]["progressRevision"] == 2))
+            for name, change in [
+                ("stale result", first),
+                ("duplicate IDs", {"securityChecks": [passed_check, passed_check]}),
+                ("no evidence", {"securityChecks": [{**pending_check, "status": "PASS"}]}),
+                ("invalid gate type", {"securityChecks": [{**passed_check, "requiredForRelease": "no"}]}),
+                ("silent downgrade", {"securityChecks": [{**failed_check, "requiredForRelease": False}]}),
+                ("missing recheck", {"securityChecks": [{**blocked_check, "id": "S-02", "status": "NOT_RUN"}]}),
+                ("pending over confirmed issue", {"securityChecks": [{**pending_check, "id": "S-02"}]}),
+                ("raw data", {"securityChecks": [{**passed_check, "rawLog": "hidden"}]}),
+                ("invalid result", {"securityChecks": [{**passed_check, "status": "UNKNOWN"}]}),
+            ]:
+                before = state_file.read_bytes(), panel.read_bytes()
+                try:
+                    sync(work, {"runId": done["runId"], "expectedRevision": 2, **change})
+                except StateError:
+                    checks.append(("rejected " + name, before == (state_file.read_bytes(), panel.read_bytes())))
+                else:
+                    checks.append(("rejected " + name, False))
+            _, rechecked = sync(work, {"runId": done["runId"], "expectedRevision": 2,
+                                       "securityChecks": [{**passed_check, "id": "S-02", "title": "Response"},
+                                                          {**passed_check, "id": "S-03", "title": "Session"}]})
+            checks.append(("fresh results replace old findings without approving delivery",
+                           rechecked["deliveryStatus"] == "PARTIALLY_VERIFIED"
+                           and rechecked["security"]["proved"] == 3 and rechecked["security"]["blocked"] == 1
+                           and "Unexpected" not in render_summary(rechecked)))
+        for row in [pending_check, blocked_check, failed_check]:
+            try:
+                normalize_and_validate({**done, "security": {"checks": [row]}})
+            except StateError:
+                checks.append(("incomplete required check prevents COMPLETE " + row["status"], True))
+            else:
+                checks.append(("incomplete required check prevents COMPLETE " + row["status"], False))
         for description, rows in [
             ("duplicate security checks", [passed_check, passed_check]),
             ("success without evidence", [{**pending_check, "status": "PASS"}]),
@@ -1079,7 +1184,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Synchronize Matreshka local dashboard state safely.")
     parser.add_argument("run_dir", nargs="?", help=".matreshka/runs/<run-id> directory")
     parser.add_argument("--self-test", action="store_true")
-    parser.add_argument("--progress-stdin", action="store_true", help="publish a task/stage transition from JSON on stdin")
+    parser.add_argument("--progress-stdin", action="store_true", help="publish task, stage or security results from JSON on stdin")
     return parser.parse_args()
 
 

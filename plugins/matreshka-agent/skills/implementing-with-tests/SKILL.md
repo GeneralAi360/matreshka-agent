@@ -30,6 +30,8 @@ Project/Design Intelligence files and task briefs are contracts/context, not per
 
 Read [Security by Design](../specifying-software-work/references/security-by-design.md) for selected S/high-risk boundaries.
 
+Apply the [mandatory security baseline](../checking-release-security/SKILL.md#mandatory-baseline) to the affected components even for a direct implementation task. Check the actual change list against the planned controls, include focused proof and return new boundaries or missing evidence to the controller. Leave independent verification to the verifier.
+
 ## Select the smallest useful behavior
 
 Choose one focused executable example that fails without requested behavior and passes when it exists. Prefer public interface/nearest stable boundary over private implementation detail.

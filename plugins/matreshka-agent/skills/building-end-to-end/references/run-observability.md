@@ -144,7 +144,7 @@ Never project secrets/env contents, credentials/cookies/private payloads/custome
 
 ### Security results in the dashboard
 
-When selecting applicable `S-xx` requirements, initialize `security.checks` with one row per check. Update the same ID from the actual review or verification evidence after each result, blocker, fix or recheck, then sync the run. Keep the complete inventory in the projection. Changing source code or refreshing the browser does not run a check. The controller owns this projection, including when a verifier returns results from a separate session.
+When selecting applicable `S-xx` requirements, initialize `security.checks` with one row per check. Update the same ID from the actual review or verification evidence after each result, blocker, fix or recheck, then [sync the run](../../checking-release-security/references/dashboard.md). Keep the complete inventory in the projection. Changing source code or refreshing the browser does not run a check. The controller owns this projection, including when a verifier returns results from a separate session.
 
 Each row has a stable `id`, a human-readable `title` and a `status`. Use `PENDING` until a result exists. For `PASS`, record what the check demonstrated in `summary`. For `FAIL`, record what was examined in `summary` and list each confirmed issue as a separate `findings` entry. For `BLOCKED`, explain why the check could not finish in `summary`. A tool error is a blocker. After a fix, update the outcome only with fresh evidence and keep the earlier observation in the ledger. Preserve the original text if a translation is unavailable. Supply `titleEn` and `summaryEn` when known.
 
