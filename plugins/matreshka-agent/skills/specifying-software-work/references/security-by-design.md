@@ -6,7 +6,7 @@ Use this reference for every specification. Security by Design reduces risk; it 
 
 Use the [mandatory security baseline](../../checking-release-security/SKILL.md#mandatory-baseline) to select component-specific controls for the proposed stack and affected interfaces. Plan current dependency evidence for dependency changes. Give runtime and delivery claims their own proof when the scope includes them. Reconcile provisional choices with the actual implementation. Keep the same `S-xx` rows through review, verification and handoff.
 
-Record each row as `required`, `N/A` with a reason, or an explicit handoff. Do not turn a scanner result into proof that a control exists.
+Use the [component selection table](../../checking-release-security/references/stack-profiles.md#select-the-relevant-guides) for the planned architecture, including separate data, API, AI and deployment boundaries. For each affected claim map the guide and control number to an `S-xx`, responsible component, allowed case, forbidden outcome and evidence owner. Reuse a row only for identical proof. Record each row as `required`, `N/A` with a reason, or an explicit handoff. Do not turn a scanner result into proof that a control exists.
 
 | Area | Minimum specification requirement | Negative proof to plan |
 | --- | --- | --- |

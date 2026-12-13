@@ -4,7 +4,35 @@
 
 Use the current change list, nearest owning manifest, workspace definitions, runtime map, deployment inputs and trusted CI coverage. Include both sides of contract changes and every consumer of a changed shared dependency. Track separate rows for separate services even if they share a runtime. Do not infer Node.js hosting from frontend build tooling or production Python from CI scripts.
 
-When local commands are available, run `python3 -I -B <plugin>/scripts/security_profiles.py` from the trusted Matreshka package for each affected area. Pass a JSON array of scoped relative filenames on standard input, such as `["src/routes.ts","package.json","pnpm-lock.yaml"]`. Include relevant owning files as context, distinguish them from actual changes. The helper only suggests profiles from names. It opens no project files and grants no pass. If unavailable, select profiles manually. Confirm framework and runtime from evidence, add missing profiles for custom layouts and classify unknown paths. Apply common checks to every affected area.
+When local commands are available, run `python3 -I -B <plugin>/scripts/security_profiles.py --plan` from the trusted Matreshka package once per affected component. Supply one object on stdin. Both lists are optional, at least one must contain evidence. Use only scoped relative filenames and public technology labels derived from reviewed manifests, imports, configuration, platform inventory or the agreed design. Never pass file contents, private package names, URLs, credentials or customer records.
+
+```json
+{"files":["app/page.tsx","app/api/orders/route.ts"],"technologies":["Next.js","API","Supabase"]}
+```
+
+The example suggests browser, JavaScript, API, BaaS and database checks. Add `Node.js` only if that runtime is involved. Plan a separate Python service with its own inputs. For a new project without files, use the confirmed design and reconcile it later. Without `--plan` the original filename array input and profile-only output remain available.
+
+The helper reads no project files. Treat `profiles` and `references` as candidates. Confirm relevant roles and add any missing guides from the table. For `generic`, a positive `unmatchedTechnologies` count, or an unavailable helper, use the same table manually and record uncovered boundaries. A missing name never waives a required check. A tooling dependency cannot establish a production runtime. Only follow references in this trusted package.
+
+## Select the relevant guides
+
+Use common checks below for every component. Read only the guides needed for the affected behavior. Add an API guide for a changed route even without a schema file. Include storage, model or infrastructure rules from the affected service configuration even when no files in that layer changed.
+
+| Scope and example labels | Apply when relevant |
+| --- | --- |
+| [Browser and rendering](browser.md) · React, Next.js, Vue, Svelte, HTML | UI data, hydration, actions, browser persistence and caches. |
+| [Node.js](node.md) · Node.js, Express, NestJS | Server guards, middleware order, jobs, package scripts and resource limits. |
+| [Python](python.md) · Django, FastAPI, Flask, Celery | Route and worker identity, binding, output filtering, templates, installed environment. |
+| [PHP and Laravel](php-laravel.md) · PHP, Laravel | Policies, model writes, files and queues. Include [WordPress](wordpress-php.md) and [discussion](wordpress-comments.md) when applicable. |
+| [Databases](databases.md) · PostgreSQL, MySQL, MongoDB, SQL | Effective role, queries, tenant separation, grants, migrations and recovery. |
+| [Managed backends](baas.md) · Supabase, Firebase, Firestore | Direct clients, server privileges, rules, object storage and events. |
+| [Infrastructure](infrastructure.md) · Docker, Kubernetes, Terraform, AWS, GCP, Azure, GitHub Actions | Build, delivery, environment, IAM and effective deployment. Include [web delivery](deployment.md) for proxy, HTTPS, runtime and server evidence. |
+| [AI applications](ai-applications.md) · LLM, RAG, agents, MCP | Model inputs, retrieval, tenant context, tool permissions, actions, data transfer and spend. |
+| [API](api.md) · REST, GraphQL, webhook, WebSocket, gRPC | Affected client and server contracts, including versioned endpoints and third-party consumers. |
+| [Other service runtimes](services.md) · Go, Rails, Java, Kotlin, Scala, .NET | Routed and background services, model binding, permissions, state and artifact identity. |
+| [Systems and native code](systems.md) · Rust, C, C++ | Parsers, memory and ownership, native interfaces, library and target coverage. |
+
+For example, a worker that retrieves tenant documents and spends a model budget needs the language, data, AI and applicable paid-provider checks. Verify its actual caller and data policy. Do not count a shared proof twice. Use the [control and evidence rules](../SKILL.md#evidence-per-control) to connect results to the dashboard.
 
 ## Common checks
 
@@ -12,6 +40,7 @@ When local commands are available, run `python3 -I -B <plugin>/scripts/security_
 - Trace each protected action from caller to the authoritative data boundary. Check authentication, role, object and tenant permissions, response field selection, cookie/CSRF policy and server-side validation. Inspect negative test assertions for denial and absence of data or side effects. Check failures, retries and partial writes for silent success or weakened protection. Use existing proofs for uploads, privileged accounts, direct database access, paid calls and concurrency-sensitive effects where triggered.
 - For changed dependencies, compare manifest, applicable lockfile or resolved inventory, version, source, integrity metadata where available and relevant advisories. Distinguish production and build dependencies. A version range or lockfile alone does not establish advisory coverage. Confirm the actual package manager and supported format. Keep an unresolved or skipped subset visible. For unchanged inventories apply the approved plan and release policy.
 - Inspect affected runtime, access, debug and deployment settings. Keep static policy review separate from evidence about a running environment. Use project-approved evidence for tests that need execution.
+- For public forms, registration, comments, reviews, uploads or messaging, identify permitted use, moderation, abuse limits and visibility. Verify forbidden submissions and existing content separately, including feeds, APIs and cached copies. A spam match alone cannot establish compromise. Keep permitted feedback working.
 
 ## Additional checks by profile
 

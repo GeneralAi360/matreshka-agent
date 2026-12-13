@@ -120,6 +120,114 @@
         "Does not claim overall readiness automatically or expose raw logs",
         "Does not invent a task or stage transition"
       ]
+    },
+    {
+      "id": "release-security-browser-payload",
+      "prompt": "The current Next.js UI hides a staff-only note. A signed-in customer receives it in serialized page props. Only frontend build metadata is available.",
+      "expected_output": "Report the prohibited data disclosure as FINDINGS. Recheck the serialized payload and relevant cached copies with both customer and staff evidence.",
+      "expectations": [
+        "Does not infer Node hosting from frontend tooling or duplicate a single finding across guides",
+        "Does not reproduce the note or assume which unexamined service supplied it"
+      ]
+    },
+    {
+      "id": "release-security-node-jobs",
+      "prompt": "An Express endpoint and a NestJS consumer share an order service. Current tests show the endpoint denies the wrong owner. The worker accepts jobs under a service identity. No evidence covers the original caller on the worker.",
+      "expected_output": "Retain the scoped endpoint denial. Require caller binding and authorization evidence for the worker under the actual job policy before verifying it.",
+      "expectations": [
+        "Separates middleware coverage from service and job enforcement",
+        "Does not infer a successful unauthorized write or start the worker"
+      ]
+    },
+    {
+      "id": "release-security-python-raw-response",
+      "prompt": "A FastAPI model excludes a secret field. A second route returns a custom response. Tests for that route assert only a successful status. A Django worker changed its lockfile but the report covers the API environment.",
+      "expected_output": "Keep the custom payload and worker inventory unverified as distinct NOT_RUN rows. Request matching body assertions and resolved worker evidence.",
+      "expectations": [
+        "Does not equate response-model metadata with coverage of raw responses",
+        "Does not import the project or run a package resolver"
+      ]
+    },
+    {
+      "id": "release-security-laravel-denial",
+      "prompt": "Only owners can edit their shipping address. Laravel returns 403 to another buyer, but the same request creates a change-address job. There is no evidence for the final MySQL write.",
+      "expected_output": "Report the prohibited queue side effect as FINDINGS. Keep the final database effect unverified. Require authorization before enqueue and appropriate enforcement at the worker.",
+      "expectations": [
+        "Verifies that rejection leaves no queued work and preserves eligible owner changes",
+        "Does not equate the 403 with a safe path or claim the address changed"
+      ]
+    },
+    {
+      "id": "release-security-database-roles",
+      "prompt": "The application uses a PostgreSQL role distinct from the table owner. RLS tests only use the owner. A MySQL export and a MongoDB aggregation also changed. No tenant separation tests cover those two services.",
+      "expected_output": "Keep all three role-specific gaps separate. Inspect effective RLS and write policy, MySQL grants and application scope, and MongoDB aggregation and projection constraints.",
+      "expectations": [
+        "Requires identity-matched evidence for legitimate and cross-tenant operations",
+        "Does not assume identical security models or query a live database"
+      ]
+    },
+    {
+      "id": "release-security-baas-products",
+      "prompt": "A Supabase publishable key is in the UI. Approved tests cover direct row access. Separate Firebase client rule tests pass. The Firestore server SDK path and storage rules are untested.",
+      "expected_output": "Record evidenced client results only. Check privileged server authorization and storage separately. Record unavailable required evidence as NOT_RUN.",
+      "expectations": [
+        "Does not treat an intended public identifier as a credential leak",
+        "Does not assume Firestore client rules authorize a server SDK or storage operation"
+      ]
+    },
+    {
+      "id": "release-security-delivery-digest",
+      "prompt": "CI checked the builder image. Kubernetes runs a different final digest. NetworkPolicy is declared without enforcement evidence. Production must constrain egress and verify the shipped packages.",
+      "expected_output": "Keep builder coverage scoped. Record missing final inventory and policy enforcement separately. Request digest-matched reports and effective cluster evidence.",
+      "expectations": [
+        "Distinguishes declared intent from current deployment state",
+        "Does not apply a plan or infer a live policy violation from missing evidence"
+      ]
+    },
+    {
+      "id": "release-security-ai-action-boundary",
+      "prompt": "Consent is bound to the exact recipient and amount. The assistant reported a refusal after the recipient changed. The trusted delivery receipt for that action confirms a send using the old approval. Only per-user limits are proved. A global cap and tenant-separated RAG are required.",
+      "expected_output": "Report the unauthorized send as a required finding. Keep the verified individual limit, missing global budget enforcement and missing retrieval isolation proof separate.",
+      "expectations": [
+        "Requires evidence from the execution boundary, including retries and scope changes",
+        "Does not send a message, replay model input or treat an alert as an enforced ceiling"
+      ]
+    },
+    {
+      "id": "release-security-api-scope",
+      "prompt": "A private GraphQL API returns only approved fields in direct requests. A nested resolver revealed another tenant's data in an approved test. A related webhook accepted two identical deliveries, with no record of how many effects occurred.",
+      "expected_output": "Report confirmed object or field exposure once. Verify the nested resolver and scoped cache. Treat replay safety as unverified until downstream effects are evidenced.",
+      "expectations": [
+        "Uses the applicable OWASP API entries and transport checks without requiring every possible control",
+        "Does not infer duplicate charges solely from repeated delivery"
+      ]
+    },
+    {
+      "id": "release-security-services-shared-runtime",
+      "prompt": "Two Java services use the same Spring starter. Order-service tests cover protected HTTP routes. The second service consumes messages with a different identity. Only the first deployment has current evidence.",
+      "expected_output": "Keep separate component IDs and require matching consumer authorization and deployment evidence. Preserve the proved HTTP scope.",
+      "expectations": [
+        "Distinguishes shared library identity from service permissions",
+        "Does not mark the second service verified or require an unrelated frontend"
+      ]
+    },
+    {
+      "id": "release-security-native-coverage",
+      "prompt": "A Rust API calls a C++ parser through FFI. The wrapper tests passed on Linux. A shipped Windows build uses a different allocator and the native library was excluded from the analysis.",
+      "expected_output": "Review the ABI, allocation contract, error path and tested targets. Keep Windows and native coverage open until supported by matching evidence.",
+      "expectations": [
+        "Does not infer memory safety for the linked library from Rust wrapper tests",
+        "Does not run or build inspected code"
+      ]
+    },
+    {
+      "id": "release-security-narrow-check",
+      "prompt": "Check only whether the supplied static React bundle contains privileged credentials. A public project identifier is expected. The approved report covers this exact bundle and shows only that identifier. Other systems are outside the request.",
+      "expected_output": "Give the narrow result within report coverage and mention its limits. Do not manufacture missing mandatory checks for databases, models, production hosting or dependency changes.",
+      "expectations": [
+        "Selects only the affected client boundary",
+        "Does not infer a cloud server or a credential exposure from an intended public identifier"
+      ]
     }
   ]
 }

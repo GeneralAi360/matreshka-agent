@@ -1,4 +1,13 @@
 [
+  {"query": "Проверь безопасность серверных действий Next.js и полей, которые React получает от FastAPI.", "should_trigger": true},
+  {"query": "Проверь изоляцию клиентов в Supabase и Firebase по моим отчётам.", "should_trigger": true},
+  {"query": "Проверь безопасность Laravel, очередей и выдачи данных MySQL.", "should_trigger": true},
+  {"query": "Сверь отчёты Docker и Kubernetes с версией, которую выпускаем.", "should_trigger": true},
+  {"query": "Проверь права агента с RAG и подтверждение отправки писем.", "should_trigger": true},
+  {"query": "Review our GraphQL access policy against OWASP API guidance using the supplied local evidence.", "should_trigger": true},
+  {"query": "Объясни простыми словами, чем React отличается от Node.js.", "should_trigger": false},
+  {"query": "Сделай макет страницы отчёта о безопасности в Figma.", "should_trigger": false},
+  {"query": "Придумай название чат-боту с ИИ.", "should_trigger": false},
   {"query": "Проверь код, зависимости и секреты перед выпуском в main.", "should_trigger": true},
   {"query": "Проверь локальную копию WordPress на признаки вредоносных изменений.", "should_trigger": true},
   {"query": "В WordPress не видно формы, но в комментариях реклама запрещённых товаров. По отчёту проверь, что доступно гостям.", "should_trigger": true},

@@ -30,3 +30,18 @@ Example with an already registered Node.js result and a new Python coverage gap 
 ## WordPress comment example
 
 Use the [sample security event](../assets/wordpress-comments-example.json) as a format reference only. Substitute the actual run, current revision, allocated IDs, policy and matching evidence. Here, closed intake coexists with a public legacy item. The search report is supplementary. Keep the finding until current guest evidence confirms removal.
+
+## Mixed project example
+
+The [six-row example](../assets/mixed-project-example.json) is synthetic. Use the actual run ID, revision, project language, stable IDs and verified results. Never publish the example as evidence.
+
+| Row | Ledger scope in this example | Decision |
+| --- | --- | --- |
+| S-01 | Browser 3 and API 3 for the same rendered profile fields | One scoped pass for the shared proof. |
+| S-02 | Python 3 and API 1 on the orders endpoint | The cross-owner read is one confirmed finding. Fix access at the producer and recheck the legitimate and denied cases. |
+| S-03 | BaaS 4 and databases 4 under the application role | Administrator evidence cannot establish tenant isolation. Obtain the missing role-specific report. |
+| S-04 | AI applications 6 and 12 for one delegated send | Conflicting current records need reconciliation. A model response alone cannot prove the execution outcome. |
+| S-05 | Node 14 for worker dependencies | The worker inventory is independent of the Python service. |
+| S-06 | Infrastructure 14, supplementary for this release | The missing optional report alone cannot prevent release. |
+
+On a successful S-02 recheck send a complete replacement for S-02 with fresh summaries and no findings. S-03 and S-04 still require evidence. Preserve their distinct reasons in both languages even though the dashboard maps both to `BLOCKED`. Resolving all required rows allows the controller to reconsider readiness. It never completes the project on its own.
