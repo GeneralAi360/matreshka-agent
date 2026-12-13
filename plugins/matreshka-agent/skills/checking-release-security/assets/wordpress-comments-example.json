@@ -1,0 +1,46 @@
+{
+  "runId": "shop",
+  "expectedRevision": 0,
+  "securityChecks": [
+    {
+      "id": "S-01",
+      "title": "Приём комментариев",
+      "titleEn": "Comment submissions",
+      "status": "PASS",
+      "summary": "На проверенных записях и вложениях сервер отклоняет новые комментарии.",
+      "summaryEn": "The server rejects new comments on the posts and attachments checked."
+    },
+    {
+      "id": "S-02",
+      "title": "Публичная лента комментариев",
+      "titleEn": "Public comment feed",
+      "status": "FINDINGS",
+      "summary": "В RSS гостям доступен один старый комментарий с запрещённой рекламой. До выпуска снимите его с публикации и повторно проверьте ленту.",
+      "summaryEn": "One old comment with a prohibited ad is public in RSS. Unpublish it and recheck the feed before release.",
+      "findings": [
+        {
+          "title": "Запрещённая реклама в RSS",
+          "titleEn": "Prohibited advertising in RSS"
+        }
+      ],
+      "requiredForRelease": true
+    },
+    {
+      "id": "S-03",
+      "title": "Отзывы покупателей",
+      "titleEn": "Product reviews",
+      "status": "PASS",
+      "summary": "До одобрения отзыв скрыт от гостей. После одобрения видны отзыв и оценка.",
+      "summaryEn": "The review stays private until approval. Guests can then see the review and rating."
+    },
+    {
+      "id": "S-04",
+      "title": "Индексация страницы",
+      "titleEn": "Page indexing",
+      "status": "NOT_RUN",
+      "summary": "Нет отчёта владельца из Search Console. Для выпуска он не требуется.",
+      "summaryEn": "The owner's Search Console report is unavailable. It is optional for this release.",
+      "requiredForRelease": false
+    }
+  ]
+}

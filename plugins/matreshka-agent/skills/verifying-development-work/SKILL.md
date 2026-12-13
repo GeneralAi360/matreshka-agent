@@ -45,6 +45,8 @@ Do not launch child agents. Do not edit product code/tests/design docs, repair f
 
 ## Choose the right verification tier
 
+In normal technical verification, apply the [mandatory security baseline](../checking-release-security/SKILL.md#mandatory-baseline) to every affected component, including direct requests with no prior `S-` list. Reconcile the actual scope after review and after fixes. Return each proof, gap and finding to the controller with its state and component. Include unresolved required checks in the verdict. Never load this material into blind G4.
+
 Read [verification tiers and evidence rules](references/verification-tiers.md).
 
 Use smallest tier that proves requested status:

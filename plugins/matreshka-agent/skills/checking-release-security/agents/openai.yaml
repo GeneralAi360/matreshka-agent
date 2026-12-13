@@ -1,0 +1,6 @@
+interface:
+  display_name: "Безопасность разработки и выпуска · Matreshka Agent"
+  short_description: "Проверки по языкам проекта и разбор результатов"
+  default_prompt: "Use $checking-release-security to check each affected component and explain findings, missing evidence and the next safe action."
+policy:
+  allow_implicit_invocation: true

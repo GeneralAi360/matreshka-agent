@@ -30,6 +30,7 @@ Copy-Item "C:\path\to\matreshka-agent\plugins\matreshka-agent\codex-prompts\*.md
 | `/prompts:matreshka-debug` | `debugging-systematically` |
 | `/prompts:matreshka-review` | `reviewing-agent-work` |
 | `/prompts:matreshka-verify` | `verifying-development-work` |
+| `/prompts:matreshka-security` | `checking-release-security` |
 | `/prompts:matreshka-finish` | `finishing-development-work` |
 
 The wrappers do not add permissions, hooks, dependency installation, browser/process authority, network access, or automation. They only expand an explicit skill invocation and pass your text as the task. Codex marks custom prompts as deprecated, so skills remain the preferred mechanism; these files are an optional compatibility layer for people who specifically need a slash command.

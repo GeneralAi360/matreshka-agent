@@ -27,6 +27,7 @@ Resolve source identity and read the relevant SKILL.md before using a skill. Do 
 | --- | --- | --- | --- |
 | Matreshka building-end-to-end | <qualified source> | New build, onboarding or session lifecycle | <evidence> |
 | Matreshka controller | <same package source> | State, gates and execution ownership | <evidence> |
+| checking-release-security | <same package> | Required per component | <evidence> |
 | Matreshka designing-product-experience | <same package source> | Material UI/design decisions and DESIGN.md | <evidence> |
 | Matreshka design workflow | <bundled design skill path> | Create or maintain DESIGN.md | <evidence> |
 | Version-specific documentation | <available host documentation tools, if any> | Retrieve applicable official documentation | <evidence or NOT_CHECKED> |

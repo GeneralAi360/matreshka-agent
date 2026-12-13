@@ -30,6 +30,7 @@ EXPECTED_SKILLS = {
     "debugging-systematically",
     "reviewing-agent-work",
     "verifying-development-work",
+    "checking-release-security",
     "finishing-development-work",
 }
 
@@ -44,6 +45,7 @@ EXPECTED_CODEX_WRAPPERS = {
     "matreshka-debug.md",
     "matreshka-review.md",
     "matreshka-verify.md",
+    "matreshka-security.md",
     "matreshka-finish.md",
 }
 
@@ -122,7 +124,7 @@ PLUGIN_MARKERS = {
     ),
     "docs/maintainer-guide.md": (
         "Design Intelligence Layer",
-        "Одиннадцать bundled skills",
+        "Двенадцать bundled skills",
         "Apple-inspired design core",
         "DESIGN.md",
         "VISUAL DESIGN CHECK",
@@ -138,7 +140,7 @@ PLUGIN_MARKERS = {
         "IMPLEMENTED_PENDING_NATIVE_VALIDATION",
     ),
     ".codex-plugin/plugin.json": (
-        "eleven portable skills",
+        "twelve portable skills",
         "durable UX/UI design contracts",
         "Design a coherent product experience",
     ),
@@ -490,8 +492,7 @@ PLUGIN_MARKERS = {
         "validate_package.py",
     ),
     "scripts/doctor_dev_05.py": (
-        "designing-product-experience",
-        "matreshka-design.md",
+        "configure_dev_05",
         "doctor.py",
     ),
 }
@@ -867,7 +868,7 @@ def main() -> int:
         return 1
 
     print("Matreshka 0.5 development integrity: PASS")
-    print("- exact 11-skill development inventory + 11 Codex wrappers: present")
+    print("- exact 12-skill development inventory + 12 Codex wrappers: present")
     print("- Build→Controller→Source/U/S/G1-G4: wired")
     print("- Project Intelligence P1-P6: controller→spec/plan→task→implement→review→verify→finish→recovery wired")
     print("- Design Intelligence D1-D9: controller→design→spec→plan→task→implement→review→visual verify→drift→finish/recovery wired")
