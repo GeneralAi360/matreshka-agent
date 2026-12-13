@@ -16,6 +16,18 @@ sys.dont_write_bytecode = True
 REQUIRED_CASES = {
     "skills/checking-release-security/evals/evals.json": {
         "release-security-missing-scanners",
+        "release-security-browser-payload",
+        "release-security-node-jobs",
+        "release-security-python-raw-response",
+        "release-security-laravel-denial",
+        "release-security-database-roles",
+        "release-security-baas-products",
+        "release-security-delivery-digest",
+        "release-security-ai-action-boundary",
+        "release-security-api-scope",
+        "release-security-services-shared-runtime",
+        "release-security-native-coverage",
+        "release-security-narrow-check",
         "release-security-wordpress-snapshot",
         "release-security-mixed-stack",
         "release-security-php-banner",
@@ -125,6 +137,9 @@ STATIC_MARKERS = {
         "BASELINE",
         "EXTENDED",
         "references/stack-profiles.md",
+        "--plan",
+        "Evidence per control",
+        "references/dashboard.md#mixed-project-example",
         "references/wordpress-php.md",
         "references/wordpress-comments.md",
         "references/deployment.md",
@@ -137,6 +152,7 @@ STATIC_MARKERS = {
     ),
     "skills/checking-release-security/references/stack-profiles.md": (
         "security_profiles.py", "Node.js", "pip-audit", "govulncheck", "Brakeman", "generic",
+        "--plan", "unmatchedTechnologies", "Select the relevant guides",
     ),
     "skills/checking-release-security/references/wordpress-php.md": (
         "permission_callback", "current_user_can", "nonce", "$wpdb->prepare", "composer audit --locked",
@@ -154,9 +170,13 @@ STATIC_MARKERS = {
     "skills/checking-release-security/references/dashboard.md": (
         "securityChecks", "requiredForRelease", "REVIEW_NEEDED", "NOT_RUN", "BLOCKED",
         "../assets/wordpress-comments-example.json",
+        "../assets/mixed-project-example.json",
     ),
     "skills/implementing-with-tests/SKILL.md": ("checking-release-security/SKILL.md#mandatory-baseline",),
-    "skills/verifying-development-work/SKILL.md": ("checking-release-security/SKILL.md#mandatory-baseline",),
+    "skills/verifying-development-work/SKILL.md": (
+        "checking-release-security/SKILL.md#mandatory-baseline",
+        "checking-release-security/SKILL.md#evidence-per-control",
+    ),
     "skills/finishing-development-work/SKILL.md": (
         "checking-release-security/SKILL.md#mandatory-baseline", "checking-release-security/SKILL.md#release-handoff",
     ),

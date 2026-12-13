@@ -1,0 +1,66 @@
+{
+  "runId": "orders",
+  "expectedRevision": 0,
+  "securityChecks": [
+    {
+      "id": "S-01",
+      "title": "Данные в браузере",
+      "titleEn": "Browser data",
+      "status": "PASS",
+      "summary": "React получает только разрешённые поля профиля.",
+      "summaryEn": "React receives only the permitted profile fields.",
+      "requiredForRelease": true
+    },
+    {
+      "id": "S-02",
+      "title": "Права доступа к заказам",
+      "titleEn": "Order access",
+      "status": "FINDINGS",
+      "summary": "В проверке Python API сотрудник увидел чужой заказ. До выпуска исправьте проверку владельца и повторите тест.",
+      "summaryEn": "The Python API test exposed another user's order. Fix the owner check and retest before release.",
+      "requiredForRelease": true,
+      "findings": [
+        {
+          "title": "Доступ к чужому заказу",
+          "titleEn": "Access to another user's order"
+        }
+      ]
+    },
+    {
+      "id": "S-03",
+      "title": "Правила доступа к базе",
+      "titleEn": "Database access rules",
+      "status": "NOT_RUN",
+      "summary": "Для Supabase есть отчёт только от имени администратора. Нужна проверка с правами приложения.",
+      "summaryEn": "The Supabase report only covers an administrator. Verify the application role.",
+      "requiredForRelease": true
+    },
+    {
+      "id": "S-04",
+      "title": "Действия ИИ",
+      "titleEn": "AI actions",
+      "status": "REVIEW_NEEDED",
+      "summary": "В двух отчётах расходятся сведения о подтверждении отправки. Сверьте версию и журнал действий до выпуска.",
+      "summaryEn": "Two reports disagree about approval for sending. Reconcile the version and action records before release.",
+      "requiredForRelease": true
+    },
+    {
+      "id": "S-05",
+      "title": "Зависимости Node.js",
+      "titleEn": "Node.js dependencies",
+      "status": "PASS",
+      "summary": "Проверены версии библиотек фоновой задачи. Замечаний по ним нет.",
+      "summaryEn": "The worker library versions were checked. No issues were reported for those versions.",
+      "requiredForRelease": true
+    },
+    {
+      "id": "S-06",
+      "title": "Проверка резервной копии",
+      "titleEn": "Backup verification",
+      "status": "NOT_RUN",
+      "summary": "Дополнительный отчёт о восстановлении не предоставлен. Для этого выпуска он не требуется.",
+      "summaryEn": "The supplementary restore report is unavailable. It is optional for this release.",
+      "requiredForRelease": false
+    }
+  ]
+}

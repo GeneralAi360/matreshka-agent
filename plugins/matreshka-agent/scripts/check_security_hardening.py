@@ -229,9 +229,14 @@ def main() -> int:
     require(workflow, "check_security_hardening.py", "CI security hardening wiring", failures)
     for label, document in (("security baseline", security), ("review checklist", review_checklist)):
         require(document, "checking-release-security/references/wordpress-comments.md", label, failures)
+        require(document, "checking-release-security/references/stack-profiles.md#select-the-relevant-guides",
+                label, failures)
     check_comment_example(root, failures)
 
     from security_profiles import profiles
+    from check_security_profiles import CASES, GUIDES, check_profiles
+
+    check_profiles(root, failures)
 
     cases = [
         (["web/app.tsx", "api/main.py", "wp-content/plugins/store/main.php"],
@@ -267,6 +272,7 @@ def main() -> int:
 
     print("Matreshka security hardening: PASS")
     print(f"- {len(cases)} stack selection cases and malformed inventory rejections")
+    print(f"- {len(CASES)} component plans, {len(GUIDES)} detailed guides and mixed dashboard rechecks")
     print("- WordPress comment intake, public exposure, review and optional indexing rows plus recheck")
     print("- S-AUTH-HARDENING: auto-selected for password/privileged auth")
     print("- S-FILE-EXECUTION: upload storage cannot become executable code")

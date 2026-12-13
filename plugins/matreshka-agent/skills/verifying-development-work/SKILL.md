@@ -180,6 +180,8 @@ Do not use technical `VERIFIED` while selected `S-` lacks current evidence, bloc
 
 Required negative security proofs are explicit matrix rows. Design preferences cannot weaken them.
 
+Reconcile the [component checks](../checking-release-security/SKILL.md#evidence-per-control) against the final scope. Match each required proof to the exact service, role, artifact and configuration. Reuse its ID after repair. A successful check in one component cannot clear a missing result in another.
+
 A technical/security `VERIFIED` is necessary for final Build End-to-End completion but not sufficient when Design Intelligence or G4 applies.
 
 ## Blind user-intent acceptance mode
