@@ -26,3 +26,7 @@ Example with an already registered Node.js result and a new Python coverage gap 
   {"id":"S-02","title":"Зависимости Python","titleEn":"Python dependencies","status":"NOT_RUN","summary":"Нет отчёта по текущим версиям библиотек. Нужна повторная проверка в CI.","summaryEn":"No report covers the current library versions. Rerun the dependency check in CI."}
 ]}
 ```
+
+## WordPress comment example
+
+Use the [sample security event](../assets/wordpress-comments-example.json) as a format reference only. Substitute the actual run, current revision, allocated IDs, policy and matching evidence. Here, closed intake coexists with a public legacy item. The search report is supplementary. Keep the finding until current guest evidence confirms removal.

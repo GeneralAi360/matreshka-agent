@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from html import escape
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -67,6 +68,45 @@ def read(path: Path, failures: list[str]) -> str:
 def require(text: str, marker: str, label: str, failures: list[str]) -> None:
     if marker.casefold() not in text.casefold():
         failures.append(f"{label}: missing {marker!r}")
+
+
+def check_comment_example(root: Path, failures: list[str]) -> None:
+    """Exercise the documented controller event in memory with the real dashboard."""
+    from sync_run_state import StateError, apply_progress, incomplete_security, render_summary
+
+    sample = root / "skills/checking-release-security/assets/wordpress-comments-example.json"
+    state = {"runId": "shop", "verification": "VERIFIED", "deliveryStatus": "COMPLETE"}
+    try:
+        event = json.loads(sample.read_text(encoding="utf-8"))
+        apply_progress(state, event)
+        rows = {row["id"]: row for row in state["security"]["checks"]}
+        expected = {"S-01": "PASS", "S-02": "FAIL", "S-03": "PASS", "S-04": "BLOCKED"}
+        if {key: row["status"] for key, row in rows.items()} != expected:
+            failures.append("WordPress example lost separate intake, exposure, reviews or indexing results")
+            return
+        if (not incomplete_security(state) or state["verification"] != "PARTIALLY_VERIFIED"
+                or state["deliveryStatus"] != "PARTIALLY_VERIFIED"):
+            failures.append("WordPress public exposure did not reopen verification")
+        panel = render_summary(state)
+        issue = rows["S-02"]["findings"][0]
+        for row in rows.values():
+            for key in ("title", "titleEn", "summary", "summaryEn"):
+                require(panel, escape(row[key]), "WordPress dashboard", failures)
+        for finding in rows["S-02"]["findings"]:
+            for key in ("title", "titleEn"):
+                require(panel, escape(finding[key]), "WordPress dashboard finding", failures)
+
+        fixed = {"id": "S-02", "title": rows["S-02"]["title"], "titleEn": rows["S-02"]["titleEn"],
+                 "status": "PASS", "summary": "После модерации реклама исчезла из гостевой ленты.",
+                 "summaryEn": "A fresh guest feed shows the ad is gone after moderation."}
+        apply_progress(state, {"runId": "shop", "expectedRevision": 1, "securityChecks": [fixed]})
+        current = {row["id"]: row for row in state["security"]["checks"]}
+        if (incomplete_security(state) or state["deliveryStatus"] != "PARTIALLY_VERIFIED"
+                or current != {**rows, "S-02": {**fixed, "requiredForRelease": True}}
+                or escape(issue["title"]) in render_summary(state)):
+            failures.append("WordPress recheck lost optional coverage, retained stale evidence or declared release")
+    except (OSError, ValueError, StateError, KeyError, IndexError, TypeError) as exc:
+        failures.append(f"invalid WordPress dashboard example: {exc}")
 
 
 def main() -> int:
@@ -187,6 +227,9 @@ def main() -> int:
         failures.append(f"security hardening eval suite unreadable: {exc}")
 
     require(workflow, "check_security_hardening.py", "CI security hardening wiring", failures)
+    for label, document in (("security baseline", security), ("review checklist", review_checklist)):
+        require(document, "checking-release-security/references/wordpress-comments.md", label, failures)
+    check_comment_example(root, failures)
 
     from security_profiles import profiles
 
@@ -195,6 +238,9 @@ def main() -> int:
          {"javascript", "python", "php", "wordpress"}),
         (["api/pyproject.toml", "web/pnpm-lock.yaml", "api/uv.lock"], {"python", "javascript"}),
         (["backend/composer.lock"], {"php"}),
+        (["public/wp-comments-post.php"], {"php", "wordpress"}),
+        (["wp-trackback.php"], {"php", "wordpress"}),
+        (["app/comments.php", "xmlrpc.php"], {"php"}),
         (["WP-CONTENT\\themes\\shop\\code.js"], {"wordpress", "php", "javascript"}),
         (["go.mod", "Gemfile.lock", "Cargo.lock", "Project.csproj", "pom.xml", "native/main.cpp"],
          {"go", "ruby", "rust", "dotnet", "jvm", "native"}),
@@ -221,6 +267,7 @@ def main() -> int:
 
     print("Matreshka security hardening: PASS")
     print(f"- {len(cases)} stack selection cases and malformed inventory rejections")
+    print("- WordPress comment intake, public exposure, review and optional indexing rows plus recheck")
     print("- S-AUTH-HARDENING: auto-selected for password/privileged auth")
     print("- S-FILE-EXECUTION: upload storage cannot become executable code")
     print("- S-ATOMIC-EFFECT: concurrent/replay value effects require atomic proof without over-triggering ordinary CRUD")

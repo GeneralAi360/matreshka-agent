@@ -44,7 +44,8 @@ def profiles(paths: list[str]) -> list[str]:
         hits = {name for name, patterns in PATTERNS.items()
                 if any(fnmatchcase(path.name, pattern) for pattern in patterns)}
         if ({"wp-content", "wp-admin", "wp-includes"}.intersection(path.parts)
-                or path.name in {"wp-config.php", "wp-settings.php", "wp-load.php", "wp-cli.yml"}):
+                or path.name in {"wp-config.php", "wp-settings.php", "wp-load.php", "wp-cli.yml",
+                                 "wp-comments-post.php", "wp-trackback.php"}):
             hits.update(("php", "wordpress"))
         if PurePosixPath(".github/workflows") in path.parents or path.name == ".gitlab-ci.yml":
             hits.add("infrastructure")

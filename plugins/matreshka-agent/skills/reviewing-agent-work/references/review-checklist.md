@@ -32,6 +32,7 @@ Cross-check the [mandatory security baseline](../../checking-release-security/SK
 - Verify tenant or organization identity cannot be selected by untrusted input when a trusted source should control it.
 - Trace sensitive values through logs, errors, reports, caches, and provider payloads.
 - Check validation before side effects.
+- For [WordPress comments](../../checking-release-security/references/wordpress-comments.md), check server enforcement on both old and new content, moderation, guest visibility across channels and preservation of permitted reviews. Hiding the form cannot establish closure.
 - Check least privilege, deny-by-default behavior, and failure paths.
 - Inspect secret references without requesting or reproducing secret values.
 - For every selected `S-xx`, inspect the implementation boundary **and** the planned negative proof; functional green alone cannot satisfy a security row.

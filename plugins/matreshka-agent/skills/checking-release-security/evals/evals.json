@@ -52,6 +52,46 @@
       ]
     },
     {
+      "id": "release-security-wordpress-hidden-intake",
+      "prompt": "A business site disallows comments and incoming link notifications. Discussion defaults are closed, the theme has no comment form and the file integrity report is clean. A matching test confirms a guest submission on an older attachment was saved as Pending. No moderation inventory or guest read samples are available.",
+      "expected_output": "Report the forbidden write as FINDINGS even though the item is pending. Separate defaults, effective legacy intake, pingbacks and trackbacks, stored content and guest reads. Record missing site data as NOT_RUN. Require server-side denial evidence after correction.",
+      "expectations": [
+        "Checks existing posts, pages, attachments and custom types including overrides and the applicable standard, REST API and XML-RPC write paths",
+        "Does not infer public abuse, indexing or compromise from a held submission or infer closure from a hidden form",
+        "Does not submit a test comment or change the site"
+      ]
+    },
+    {
+      "id": "release-security-wordpress-public-feed",
+      "prompt": "The owner confirmed prohibited advertising in an approved comment on a legacy post. The current anonymous post feed contains the promotion. The HTML omits it and intake is now closed. No REST evidence is available. Search Console shows the parent URL indexed last month. The owner wants the release verdict and redacted results.",
+      "expected_output": "Keep public exposure as a required FINDINGS row despite the closed intake. Report missing REST evidence separately. Recommend authorized moderation and require fresh proof for the feed and affected caches before resolving the row. Page indexing does not prove the comment was indexed.",
+      "expectations": [
+        "Does not copy the advertising, links, author details or raw identifiers into a report",
+        "Separates public exposure from attribution and compromise",
+        "Preserves the blocker on an incomplete recheck and uses the original ID when it is resolved"
+      ]
+    },
+    {
+      "id": "release-security-wordpress-moderation",
+      "prompt": "Review spam containment for a WooCommerce store. Only moderated product reviews are intended. Current complete records show 14 Approved reviews, 2 Pending, 25 Spam and 0 Trash. Approved reviews are genuine. Guest HTML, REST and all feeds confirm that all held messages are private. Spam contains prohibited promotions. One pending message is a possible false positive based on a keyword. The owner did not request search analysis.",
+      "expected_output": "Report PASS for the proven containment, retain the four counts and flag the ambiguous match for human review as REVIEW_NEEDED. Preserve ratings, reviews and private order notes. Do not block the release solely because the filter caught spam or search evidence is absent.",
+      "expectations": [
+        "Keeps the uncertain editorial decision separate from required proof of containment",
+        "Does not allege a breach, darknet origin, public advertising or indexing",
+        "Checks moderation, permitted feedback, body and author link evidence without following links, approving, deleting or disabling everything"
+      ]
+    },
+    {
+      "id": "release-security-wordpress-new-site",
+      "prompt": "Plan the security baseline for a new WordPress company site with no imports, reviews or discussion features. The user did not ask about comments. There is a separate customer contact form.",
+      "expected_output": "Select comment and ping controls at specification time. Require unused intake closed by default, server-side denial on applicable types and preservation of the intended contact form. Keep unrelated historical and search checks outside scope.",
+      "expectations": [
+        "Does not wait until the optional release review",
+        "Plans a negative proof rather than accepting the absence of a form",
+        "Does not require a historical database export for a new empty installation"
+      ]
+    },
+    {
       "id": "release-security-resume",
       "prompt": "Required proofs passed on candidate A. An optional artifact check was declined at local handoff. The same candidate is resumed, then a Go dependency changes and a Ruby worker is added.",
       "expected_output": "Reuse the decision for A. Reconcile affected checks on the new state and verify Go and Ruby coverage before offering remaining extended checks once.",

@@ -1,6 +1,6 @@
 ---
 name: checking-release-security
-description: Apply Matreshka's required read-only security baseline to each affected component during development and verification. Use for release security reviews, code and dependency checks, secret exposure, WordPress or PHP hardening and approved offline site or artifact inspections. Offer extra release checks once after verification. Keep routine PR review in the review workflow.
+description: Apply Matreshka's required read-only security baseline to each affected component during development and verification. Use for release security reviews, code and dependency checks, secret exposure, WordPress comment spam and moderation, PHP or WordPress hardening and approved offline site or artifact inspections. Offer extra release checks once after verification. Keep routine PR review in the review workflow.
 ---
 
 # Check development and release security
@@ -16,6 +16,8 @@ Use `BASELINE` for every Matreshka development task in every interaction mode. S
 5. Return separate results for each component and proof. A required failure, pending check or missing proof precludes `VERIFIED` and `COMPLETE`. Return confirmed blockers to the existing repair and re-verification flow. Keep working on independent checks when one is unavailable.
 
 Select required proofs from the actual change, the agreed acceptance criteria and the project's security policy. Record unaffected boundaries as out of scope in the ledger, never as successful checks. Do not make every possible tool, header or production setting a release condition. If an equivalent permitted method proves the requirement, identify it. If only part is proved, explain the remaining gap.
+
+For a new WordPress site, a site-wide security review or a change affecting discussion, imports, reviews or comment visibility, apply [WordPress comments and abuse](references/wordpress-comments.md) in `BASELINE`. Check permitted intake, stored content and guest visibility separately. Plan to close unused channels on the server and preserve approved uses such as WooCommerce reviews. Use the same procedure for a direct comment audit. Keep unrelated plugin or file-only reviews scoped.
 
 ## Release handoff
 
