@@ -1,5 +1,7 @@
 # Browser E2E and Browser G4 Contract
 
+The explicit «Проверь интерфейс в браузере» path and all its retries use [one-attempt verification](interface-check.md). It cannot attach to an open browser, run a project's global setup, install an extension or switch to another route. Existing broader E2E and G4 gates remain separate.
+
 Use this reference when the current acceptance surface is browser-visible or when the repository already declares browser E2E checks. This contract is portable and does not depend on Pi, `.pi/mcp.json`, or one specific browser integration.
 
 ## Two evidence axes

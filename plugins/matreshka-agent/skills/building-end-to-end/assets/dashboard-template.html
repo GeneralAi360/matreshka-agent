@@ -176,6 +176,10 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 16px 0 }
 .metric-label a {color:var(--action);text-underline-offset:3px}
 @media(max-width:420px){.masthead{gap:4px 8px}.board-tools{gap:6px}.board-tools button{padding-inline:6px}.brand{font-size:20px;gap:5px}.brand::before{width:40px;height:40px}.navtabs{margin-top:0}.instrument .instrument-top{gap:12px}}
 @media(forced-colors:active){.dial{border:2px solid CanvasText}.route .doing .node{border:3px double Highlight}.route .done .node{forced-color-adjust:none;background:Highlight}}
+.browser-observation{margin:14px 0;padding:16px 18px;background:var(--soft);border-radius:16px;overflow-wrap:anywhere}
+.browser-observation p{margin:7px 0}.browser-observation small{color:var(--muted)}
+.browser-observation .repeat>summary{color:var(--action);font-weight:650}
+.browser-observation .evidence pre{background:var(--surface)}
 .project-plan {display:grid;gap:14px;margin-bottom:22px;overflow-wrap:anywhere;min-width:0}
 .project-plan .plan-head,.project-plan summary {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .project-plan summary{cursor:pointer;padding:12px 0;line-height:1.4}
@@ -211,6 +215,42 @@ window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
 /*MATRESHKA_SNAPSHOT_END*/
 </script>
 <script type="application/json" id="dashboard-en">{
+
+ "Проверка интерфейса": "Interface check",
+ "Изменился сценарий. Нужна новая привязка.": "The scenario changed. A new binding is needed.",
+ "Повторить": "Repeat",
+ "Проверить в агенте": "Ask the agent",
+ "Напрямую": "Direct",
+ "Форма": "Form",
+ "Навигация": "Navigation",
+ "Мобильный вид": "Mobile view",
+ "Выбор подключения": "Connection choice",
+ "Не проверено": "Not checked",
+ "Не пройдено": "Failed",
+ "Подключение не выбрано": "No connection selected",
+ "Нужен ответ": "Awaiting an answer",
+ "Запуск отменён": "Cancelled",
+ "Условия запуска не подтверждены": "Launch conditions not confirmed",
+ "Нет подтверждения изоляции": "Isolation not confirmed",
+ "Профиль недоступен": "Profile unavailable",
+ "Расширение не подтверждено": "Extension not confirmed",
+ "Маршрут не подтверждён": "Route not confirmed",
+ "Нет разрешения на адрес": "Target not allowed",
+ "Страница недоступна": "Page unavailable",
+ "Действие недоступно": "Action unavailable",
+ "Сбой загрузки": "Load failed",
+ "Проверка выполняется": "Check in progress",
+ "Ожидаемый результат виден": "Expected result visible",
+ "Ожидаемый результат не виден": "Expected result missing",
+ "Время истекло": "Time limit reached",
+ "Браузер или стенд недоступен": "Browser or fixture unavailable",
+ "Версия изменилась": "Revision changed",
+ "Запросы к стенду": "Fixture requests",
+ "Последняя попытка": "Last attempt",
+ "Обязательная": "Required",
+ "Дополнительная": "Optional",
+ "Передайте агенту команду «Проверь интерфейс в браузере» и новый выбор для этой попытки. До ответа браузер не запускается.": "Send the agent “Check the interface in a browser” and your choice for this attempt. The browser waits for your answer.",
+ "Как подключиться: Proxys.io (какой сохранённый профиль) или напрямую?": "How should I connect: Proxys.io (which saved profile) or directly?",
  "Backend-разработчик": "Backend developer",
  "E2E-специалист": "End-to-end test specialist",
  "Frontend-разработчик": "Frontend developer",
@@ -619,6 +659,33 @@ function journey(s){
 function auditLabel(model){
  return model.longevity?.status==="GAP"?"Аудит завершён с замечаниями":"Аудит приостановлен";
 }
+function visualLinks(model){
+ if(!model?.visual?.length)return "";
+ const names={form:"Форма",navigation:"Навигация",mobile:"Мобильный вид"};
+ return '<div class="card"><strong>'+t("Проверка интерфейса")+'</strong>'+model.visual.map(row=>{
+   const route=row.route==="DIRECT"?t("Напрямую"):/^P-[0-9]{2,4}$/.test(row.route)?"Proxys.io · "+row.route:t("Подключение не выбрано");
+   const state=row.evidence?.length&&row.status==="PASS"?"Пройдено":row.status==="FAIL"?"Не пройдено":"Не проверено";
+   return '<div class="row"><a class="visual-link" href="#plan-'+esc(row.phase)+'">'+t(names[row.scenario])+
+     ' · '+esc(row.step)+' / '+esc(row.phase)+'</a><span>'+esc(route)+' · '+t(state)+'</span></div>';
+ }).join("")+'</div>';
+}
+function visualCheck(model, row, index){
+ const names={form:"Форма",navigation:"Навигация",mobile:"Мобильный вид"};
+ const reasons={"CHANGED":"Изменился сценарий. Нужна новая привязка.","CHOICE":"Нужен ответ","NO_ANSWER":"Подключение не выбрано","INVALID":"Условия запуска не подтверждены","CANCELLED":"Запуск отменён","GUARD":"Нет подтверждения изоляции","PROFILE":"Профиль недоступен","EXTENSION":"Расширение не подтверждено","ROUTE":"Маршрут не подтверждён","TARGET":"Нет разрешения на адрес","PAGE":"Страница недоступна","CONTROL":"Действие недоступно","NETWORK":"Сбой загрузки","RUNNING":"Проверка выполняется","OBSERVED":"Ожидаемый результат виден","INTERFACE":"Ожидаемый результат не виден","TIMEOUT":"Время истекло","UNAVAILABLE":"Браузер или стенд недоступен","STALE":"Версия изменилась"};
+ const route=row.route==="DIRECT"?t("Напрямую"):/^P-[0-9]{2,4}$/.test(row.route)?"Proxys.io · "+row.route:t("Подключение не выбрано");
+ const fresh=row.planHash===model.hash && row.version===model.plan.version && row.evidence?.length;
+ const verdict=fresh&&row.status==="PASS"?"Пройдено":fresh&&row.status==="FAIL"?"Не пройдено":"Не проверено";
+ const color=verdict==="Пройдено"?"status-good":verdict==="Не пройдено"?"status-bad":"status-warn";
+ const reason=t(reasons[row.reason]||"Условия запуска не подтверждены");
+ const proof=(row.evidence||[]).map(f=>'<details class="evidence"><summary>'+t("Открыть доказательство")+
+  '</summary><pre tabindex="0">'+esc(f.text)+'</pre><small>SHA-256 · '+esc(f.sha256)+'</small></details>').join("");
+ return '<article class="browser-observation"><div class="plan-head"><strong>'+t("Проверка интерфейса")+' · '+t(names[row.scenario])+
+  '</strong><span class="pill '+color+'">'+t(verdict)+'</span></div><p>'+esc(route)+' · '+esc(reason)+'</p>'+
+  '<small>'+t(row.required?"Обязательная":"Дополнительная")+' · '+t("Последняя попытка")+' · '+esc(displayTime(row.at))+
+  ' · v'+esc(row.version)+' · '+esc(row.revision.slice(0,10))+' · '+t("Запросы к стенду")+' '+esc(row.requests??"—")+'</small>'+
+  proof+'<details class="repeat" id="browser-repeat-'+index+'"><summary>'+t("Повторить")+'</summary>'+
+  '<p><strong>'+t("Как подключиться: Proxys.io (какой сохранённый профиль) или напрямую?")+'</strong></p><p>'+t("Передайте агенту команду «Проверь интерфейс в браузере» и новый выбор для этой попытки. До ответа браузер не запускается.")+'</p></details></article>';
+}
 function projectBoard(model){
  if(!model)return "";
  const {plan,status,results}=model;
@@ -644,7 +711,8 @@ function projectBoard(model){
   const fact=results[key];
   return fields([item("План",row.expected,"pair"),item(fact?.status==="BLOCKED"?"Что мешает":"Факт",field(fact,"actual")||t("Ещё нет результата"),"pair"),
    ...(row.work?[item("Что сделать",row.work),'<p><span class="plan-key">'+t("Как повторить")+'</span>'+path(row)+'</p>']:[]),
-   item("Как принять",row.accept),item("Чем подтвердить",row.proof)])+attachments(fact,key);
+   item("Как принять",row.accept),item("Чем подтвердить",row.proof)])+attachments(fact,key)+
+   (model.visual||[]).map((row,i)=>row.phase===key?visualCheck(model,row,i):"").join("");
  }
  function alternative(step){
   const a=step.alternative;
@@ -676,6 +744,12 @@ function projectBoard(model){
    info(plan.outcome,"project")+checks+'</div></section>';
 }
 document.addEventListener('click',event=>{
+ const target=event.target.closest("a.visual-link");
+ if(target){
+  const phase=document.getElementById(target.hash.slice(1));
+  const step=phase?.closest(".plan-step");
+  if(phase&&step){step.open=true;phase.open=true;phase.querySelector("summary").focus({preventScroll:true})}
+ }
  const link=event.target.closest("a.proof-link");
  if(link){
   const panel=document.getElementById(link.hash.slice(1));
@@ -803,6 +877,7 @@ function render(s){
   <h2 id="build-flow" class="section-title">${t("Текущий план")}</h2>${projectBoard(s.projectPlan)}${tasks.length||!s.projectPlan?taskBoard(tasks):""}
   ${activityPanels(s)}
   <section id="engineering" class="check-group"><h2>${t("Проверки и разрешения")}</h2>
+  ${visualLinks(s.projectPlan)}
   ${security.report}
   <div class="dash-cards">${metric(t("Общее время"),elapsed==null?t("Ещё не измерено"):fmtDuration(elapsed),t("С начала запуска."))}${metric(t("Тесты"),tests.status==="PENDING"&&!tests.passed&&!tests.failed?t("Ещё не запускались"):fmtInt(tests.passed||0)+(" "+t("пройдено")),(t("Ошибок:")+" ")+fmtInt(tests.failed||0)+(" "+t("· пропущено:")+" ")+fmtInt(tests.skipped||0))}</div>
   <div class="card"><div class="metric-label">${t("Разрешения")}</div><div class="authority"><span>${t("Локальные изменения:")+" "}<b>${yes(auth.localWrites)}</b></span><span>${t("Правила дизайна")}: <b>${yes(auth.designDocWrite)}</b></span><span>${t("Прототипы:")+" "}<b>${yes(auth.prototypeWrite)}</b></span><span>${t("История изменений")}: <b>${yes(auth.gitHistory)}</b></span><span>${t("Отправка изменений")}: <b>${yes(auth.gitRemote)}</b></span><span>${t("Сеть:")+" "}<b>${yes(auth.network)}</b></span><span>${t("Секреты:")+" "}<b>${yes(auth.secrets)}</b></span><span>${t("Публикация проекта")}: <b>${yes(auth.deploy)}</b></span><span>${t("Браузер:")+" "}<b>${yes(auth.browserInteraction)}</b></span><span>${t("Запуск процессов:")+" "}<b>${yes(auth.localProcess)}</b></span></div><hr><div class="metric-label">${t("Проверки")}</div>

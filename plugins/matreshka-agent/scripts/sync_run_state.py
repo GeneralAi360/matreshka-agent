@@ -58,6 +58,7 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "314894a89783f8ca8aaff44ff5e86ce8fb8cc6e61ef92f9438885728f8babc2b",
     "ac60bfd2780a1a32f16ed61140b8d67c5d05a47906abfbe587c1ab2dc4514ba8",
     "53ad12d921ac79fdf1090a5bc36a2377e7d9872f48d84282c9d486771175a64f",
     "ad36bb6ee299145e0f7e8d8a62e288270b1d7de913a88a4779484687f442b508",
@@ -588,10 +589,26 @@ def render_summary(state: dict[str, Any]) -> str:
             if directions:
                 rows += [("Что сделать", field(unit, "work")), ("Как повторить", directions)]
             items = "".join('<p><span class="plan-key">' + label(k) + '</span>' + value + '</p>' for k, value in rows)
+            observations = ""
+            for check in view.get("visual", []):
+                if check["phase"] != unit.get("id"):
+                    continue
+                route = check["route"]
+                scenario = {"form": "Форма", "navigation": "Навигация", "mobile": "Мобильный вид"}[check["scenario"]]
+                path_label = (label("Напрямую") if route == "DIRECT" else
+                              label("Подключение не выбрано") if route == "NONE" else "Proxys.io · " + escape(route))
+                result = {"PASS": "Пройдено", "FAIL": "Не пройдено"}.get(check["status"], "Не проверено")
+                observations += ('<article class="browser-observation"><strong>' + label("Проверка интерфейса") +
+                    ' · ' + label(scenario) + ' · ' + label(result) + '</strong><p>' + path_label + ' · ' +
+                    escape(check["revision"][:10]) + '</p>' + artifacts(check) +
+                    '<details><summary>' + label("Повторить") + '</summary><p>' +
+                    label("Как подключиться: Proxys.io (какой сохранённый профиль) или напрямую?") + '</p><p>' +
+                    label("Передайте агенту команду «Проверь интерфейс в браузере» и новый выбор для этой попытки. До ответа браузер не запускается.") +
+                    '</p></details></article>')
             phases = "".join(entry(p, n, "Фаза") for n, p in enumerate(unit.get("phases", []), 1))
             return (f'<details open class="card"><summary>{label(name)} {index} <strong>{title}</strong>'
                     f'{label(detail)}</summary><div class="plan-fields">{items}</div>'
-                    + artifacts(actual) + phases + '</details>')
+                    + artifacts(actual) + observations + phases + '</details>')
 
         head = label("Версия плана") + ' v' + str(plan["version"]) + ' · ' + label(status_names[view["status"]])
         body = "".join(entry(step, n, "Шаг") for n, step in enumerate(plan["steps"], 1))
@@ -900,7 +917,7 @@ def apply_progress(state: dict[str, Any], event: dict[str, Any]) -> None:
     state.update(progressRevision=revision + 1, lastProgressDigest=digest, updatedAt=stamp)
 
 
-def sync(run_dir: Path, event: dict[str, Any] | None = None) -> tuple[list[str], dict[str, Any]]:
+def sync(run_dir: Path, event: dict[str, Any] | None = None, *, browser_update=None) -> tuple[list[str], dict[str, Any]]:
     # Unversioned snapshots are archived. Even opening them must not create a lock file.
     if not (run_dir / project_plan.LEDGER).exists():
         _, snapshot = load_state(run_dir / STATE_FILE)
@@ -914,7 +931,7 @@ def sync(run_dir: Path, event: dict[str, Any] | None = None) -> tuple[list[str],
     try:
         with closing(sqlite3.connect(run_dir / ".dashboard-sync.lock", timeout=10)) as lock:
             lock.execute("BEGIN IMMEDIATE")
-            return sync_locked(run_dir, event)
+            return sync_locked(run_dir, event, browser_update)
     except sqlite3.Error as exc:
         raise StateError("could not acquire the dashboard writer lock") from exc
 
@@ -942,7 +959,7 @@ def publish_view(run_dir, prefix, state):
     return warnings, normalized
 
 
-def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str], dict[str, Any]]:
+def sync_locked(run_dir: Path, event: dict[str, Any] | None, browser_update=None) -> tuple[list[str], dict[str, Any]]:
     import sqlite3
     from stage_activity import project as project_activity
     state_path = run_dir / STATE_FILE
@@ -967,6 +984,12 @@ def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str],
         apply_progress(original, event)
     updated = project_plan.transition(run_dir, original, event, plan,
                                       event is not None and original["progressRevision"] == prior)
+    if browser_update is not None:
+        # Only the local runner may publish an observation. No PASS input on progress-stdin.
+        if event or not updated:
+            raise StateError("browser check requires a separate approved transaction")
+        browser_update(original, updated)
+        original["projectPlan"] = project_plan.project(updated)
     try:
         activity = project_activity(run_dir, original.get("runId"))
     except (sqlite3.Error, OSError, ValueError) as exc:

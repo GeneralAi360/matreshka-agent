@@ -1,11 +1,13 @@
 ---
 name: building-end-to-end
 description: >-
-  Build or extend a substantial app, site, bot, integration, or feature from a plain-language request by selecting a simple interaction mode and project scenario, then entering Matreshka Agent's end-to-end controller. For user-facing products, automatically include Design Intelligence so UX/UI direction, root DESIGN.md, consistency, design review, and visual evidence are handled as part of development. Use for new projects, detailed product interviews, full-auto local development, continuing a Matreshka-managed project, or adopting an existing project that did not previously use Matreshka. Do not use for specification-only, plan-only, design-only, implementation-only, debugging-only, review-only, verification-only, audit, explanation, or clearly trivial changes.
-  Also use for Russian Интервью/онбординг and project session commands начать сессию / завершайте сессию, and requests to show progress for an active Matreshka run. For an undefined project, show the menu and clarify the goal before entering execution.
+  Build or extend a substantial app, site, bot, integration, or feature from a plain-language request through Matreshka Agent's end-to-end controller. For user-facing products, include Design Intelligence for UX/UI, root DESIGN.md, consistency, design review, and visual evidence. Use for new projects, detailed product interviews, full-auto local development, continuing a Matreshka-managed project, or adopting existing projects. Do not use for specification-only, plan-only, design-only, implementation-only, debugging-only, review-only, verification-only, audit, explanation, or clearly trivial changes.
+  Route «Проверь интерфейс в браузере» and explicit browser retries to the opt-in browser check. Also use for Russian Интервью/онбординг and project session commands начать сессию / завершайте сессию, and requests to show progress for an active Matreshka run. For an undefined project, show the menu and clarify the goal before entering execution.
 ---
 
 # Build End-to-End
+
+For «Проверь интерфейс в браузере» or a requested retry, **first** ask «Как подключиться: Proxys.io (какой сохранённый профиль) или напрямую?». No browser, network, cached choice or project-wide test run. Hand this single request to [the verification protocol](../verifying-development-work/references/interface-check.md). The answer is single-use even after reopening or clicking «Повторить». Keep the existing non-web workflow unchanged.
 
 Give the user one plain-language entry into Matreshka Agent's engineering workflow. Own only launch UX, interaction mode, project-scenario qualification, material product questions, source-intent handoff, design-relevance signal, and user-facing narration. Keep permissions, execution profile, controller autonomy, Project/Design Intelligence state, task state, durable run state, implementation, review adjudication, verification, Git, remote actions, and completion claims with `matreshka-agent:orchestrating-subagent-work`.
 

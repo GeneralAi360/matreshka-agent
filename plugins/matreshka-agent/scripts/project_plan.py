@@ -157,7 +157,12 @@ def check_sources(root, record):
             except (ValueError, OSError) as exc:
                 raise MissingSource(name) from exc
 
+        for observation in record.get("visual", {}).values():
+            for item in observation.get("evidence", []):
+                verify(item)
         for row in (*record["results"].values(), *record["rechecks"]):
+            for item in row.get("browserObservation", {}).get("evidence", []):
+                verify(item)
             if row.get("status") == "VERIFIED":
                 for item in row["evidence"]:
                     verify(item)
@@ -212,6 +217,7 @@ def blocked_snapshot(snapshot, name):
     state.pop("verifiedRevision", None)
     board = state["projectPlan"]
     board["status"] = "BLOCKED"
+    board.pop("visual", None)
     for row in board["results"].values():
         row.update(status="BLOCKED", actual="Нужна проверка файлов", actualEn="Files require verification", evidence=[])
     for key in POST:
@@ -237,8 +243,11 @@ def blocked_snapshot(snapshot, name):
 def project(record):
     if not record:
         return None
-    return {k: copy.deepcopy(record[k]) for k in
-            ("plan", "hash", "results", "comparison", "longevity", "revision", "status")}
+    public = {k: copy.deepcopy(record[k]) for k in
+              ("plan", "hash", "results", "comparison", "longevity", "revision", "status")}
+    if record.get("visual"):
+        public["visual"] = copy.deepcopy(list(record["visual"].values()))
+    return public
 
 
 def assert_identity(record, state):
@@ -297,7 +306,8 @@ def propose(old, state, change, now):
             "status": "WAITING", "results": {}, "comparison": None, "longevity": None,
             "revision": None, "previous": old["hash"] if old else None,
             "decisions": list(old["decisions"]) if old else [], "rechecks": [],
-            "agents": list(old["agents"]) if old else []}
+            "agents": list(old["agents"]) if old else [],
+            "visualDecisions": list(old.get("visualDecisions", [])) if old else []}
 
 
 def ready(state):
@@ -323,6 +333,45 @@ def stamp_checks(state, event):
                 row.pop("candidateRevision", None)
 
 
+def reopen_visual(record, state, phase, step):
+    """A fresh mandatory attempt withdraws dependent claims immediately."""
+    for target in (phase, step, "project"):
+        if target in record["results"] and record["results"][target]["status"] == "VERIFIED":
+            record["rechecks"].append({"target": target, **record["results"].pop(target)})
+    state.pop("verifiedRevision", None)
+    state.update(verification="PENDING", blindAcceptance="PENDING", deliveryStatus="PENDING")
+    for stage in state["stages"]:
+        if stage["id"] in ("technical", "g4", "finish"):
+            stage.update(status="PENDING")
+            stage.pop("candidateRevision", None)
+
+
+def update_visual_revision(record, state, sha):
+    if record.get("visualRevision") != sha:
+        for row in record.get("visual", {}).values():
+            if row["required"]:
+                reopen_visual(record, state, row["phase"], row["step"])
+                for task in state["tasks"]:
+                    if task["id"] == row["task"] and task["status"] in SUCCESS:
+                        task.update(status="PENDING")
+                        task.pop("candidateRevision", None)
+            row.update(status="NOT_RUN", reason="STALE")
+            row.pop("evidence", None)
+            row.pop("requests", None)
+        record["visualRevision"] = sha
+
+
+def require_visual(record, sha, target="project"):
+    for row in record.get("visual", {}).values():
+        if not row["required"] or target not in ("project", row["phase"], row["step"], row["task"]):
+            continue
+        require(row["status"] == "PASS" and row.get("evidence") and row["reason"] == "OBSERVED"
+                and row["revision"] == record["visualRevision"] == sha
+                and all(row[k] == record[k] for k in ("projectId", "runId"))
+                and row["planHash"] == record["hash"] and row["version"] == record["plan"]["version"],
+                "mandatory browser check missing or stale")
+
+
 def result(root, record, action, now, event):
     schema(action, "op target status actual", "evidence")
     key, status = ident(action["target"]), action["status"]
@@ -333,6 +382,7 @@ def result(root, record, action, now, event):
     rows = record["results"]
     sha = revision(event) if status == "VERIFIED" else None
     if status == "VERIFIED":
+        require_visual(record, sha, key)
         require(all(rows.get(i, {}).get("status") == "VERIFIED" and rows[i]["revision"] == sha for i in needs[key]),
                 "verify each constituent and the combined outcome")
         require("evidence" in action, "verified outcome requires evidence")
@@ -388,6 +438,7 @@ def bind_checks(record, state, event):
 
 def check_requirements(record, state, sha):
     """Join mandatory IDs to their exact rows, covered by require_results on this SHA."""
+    require_visual(record, sha)
     expected = {r["id"]: r["title"] for r in record["plan"]["spec"]["requirements"]}
     users = {k for k in expected if not k.startswith("S-")}
     req = state.get("requirements") or {}
@@ -535,6 +586,18 @@ def transition(root, state, event, old, retry=False):
         if event:
             reference(data, event.get("planRef"))
     stamp_checks(state, event)
+    if data and data.get("visual") and op != "propose":
+        candidate = event.get("candidateRevision") or state.get("verifiedRevision")
+        if candidate and candidate != data["visualRevision"]:
+            require(data["status"] in ("APPROVED", "REWORK") and SHA.fullmatch(candidate), "frozen browser results")
+            update_visual_revision(data, state, candidate)
+        for item in event.get("tasks", []):
+            if item["status"] in SUCCESS:
+                require_visual(data, candidate, item["id"])
+        if state.get("verification") in SUCCESS or any(
+            s["status"] in SUCCESS and s["id"] in ("technical", "g4", "finish") for s in event.get("stages", [])
+        ):
+            require_visual(data, candidate)
     if data and data["approval"] and op != "propose":
         bind_checks(data, state, event)
     if op == "propose":
@@ -566,6 +629,7 @@ def transition(root, state, event, old, retry=False):
                 and statuses.get("plan") == "ACTIVE", "upstream gate changed before approval")
         require(data and data["status"] == "WAITING" and action["decision"] == "APPROVE"
                 and action["user"] == data["owner"] and ident(action["messageId"]) not in data["decisions"]
+                and hashlib.sha256(action["messageId"].encode()).hexdigest() not in data.get("visualDecisions", [])
                 and not start, "explicit, unused user decision required for this version")
         data["decisions"].append(action["messageId"])
         data.update(approval={**action, "at": now, "hash": data["hash"]}, status="APPROVED")

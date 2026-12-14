@@ -1,9 +1,11 @@
 ---
 name: verifying-development-work
-description: Verify development claims against current repository state and acceptance criteria using fresh, proportionate command and interaction evidence. Use after implementation or fixes, before declaring a task, phase, branch, or handoff complete, or when asked to prove that existing work functions. For UI-bearing work, verify required visual/design-contract claims separately from technical browser E2E. For a source-qualified Build End-to-End run, this skill may also be invoked in a separate fresh context for blind user-intent acceptance after technical/security verification. Do not use to implement fixes, perform an independent code/design review, investigate an unknown root cause, or publish the result.
+description: Handle an explicit request «Проверь интерфейс в браузере» for an authorized synthetic web scenario, including a dashboard retry. Verify development claims against current repository state and acceptance criteria using fresh, proportionate command and interaction evidence. Use after implementation or fixes, before declaring a task, phase, branch, or handoff complete, or when asked to prove that existing work functions. For UI-bearing work, verify required visual/design-contract claims separately from technical browser E2E. For a source-qualified Build End-to-End run, this skill may also be invoked in a separate fresh context for blind user-intent acceptance after technical/security verification. Do not use to implement fixes, perform an independent code/design review, investigate an unknown root cause, or publish the result.
 ---
 
 # Verify claims with fresh evidence
+
+For an explicit single UI check, follow [the one-attempt protocol](references/interface-check.md) before ordinary verification. Ask «Как подключиться: Proxys.io (какой сохранённый профиль) или напрямую?» first on every attempt, then wait. No browser or network on silence. Never prompt for credentials. Only this explicit command enters the optional runner. Preserve independent browser G4.
 
 ## Keep engineering verification, visual design verification, and blind acceptance distinct
 
