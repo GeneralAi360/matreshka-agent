@@ -176,6 +176,29 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 16px 0 }
 .metric-label a {color:var(--action);text-underline-offset:3px}
 @media(max-width:420px){.masthead{gap:4px 8px}.board-tools{gap:6px}.board-tools button{padding-inline:6px}.brand{font-size:20px;gap:5px}.brand::before{width:40px;height:40px}.navtabs{margin-top:0}.instrument .instrument-top{gap:12px}}
 @media(forced-colors:active){.dial{border:2px solid CanvasText}.route .doing .node{border:3px double Highlight}.route .done .node{forced-color-adjust:none;background:Highlight}}
+.project-plan {display:grid;gap:14px;margin-bottom:22px;overflow-wrap:anywhere;min-width:0}
+.project-plan .plan-head,.project-plan summary {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.project-plan summary{cursor:pointer;padding:12px 0;line-height:1.4}
+.project-plan summary::before{content:"›";font-size:22px;color:var(--action);display:inline-block}
+.project-plan details[open]>summary::before{transform:rotate(90deg)}
+.project-plan summary strong,.project-plan .plan-head strong {flex:1;min-width:min(160px,100%)}
+.project-plan .plan-step{padding-block:6px}
+.project-plan .plan-phases{border-top:1px solid var(--line);margin-top:16px}
+.project-plan .plan-phases>details+details{border-top:1px solid var(--line)}
+.project-plan .plan-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 22px;margin:8px 0 12px}
+.project-plan .plan-fields p{margin:0;min-width:0;line-height:1.5}
+.project-plan .pair{background:var(--soft);border-radius:15px;padding:14px}
+.project-plan .plan-key{display:block;font-weight:600;font-size:13px;margin-bottom:3px;color:var(--muted)}
+.project-plan .number{font-variant-numeric:tabular-nums;color:var(--action);font-weight:650}
+.project-plan .evidence{margin-block:6px}
+.project-plan .evidence summary{color:var(--action);padding-block:5px;text-decoration:underline}
+.project-plan pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:14px;background:var(--soft);border-radius:12px;font-size:14px}
+.project-plan .plan-note{margin:5px 0;color:var(--muted);line-height:1.5}
+.project-plan .plan-separator{border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
+.project-plan a{color:var(--action)}
+@media(max-width:600px){.project-plan .plan-fields{grid-template-columns:1fr}.project-plan .plan-step{padding-inline:14px}.project-plan .pill{white-space:normal}}
+.project-plan summary:focus-visible,.project-plan .proof-link:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.project-plan .evidence:target{padding:10px 14px;border:1px solid var(--action);border-radius:12px}
 </style>
 </head>
 <body>
@@ -465,7 +488,36 @@ window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
  "Данные обновлены": "Data refreshed",
  "Изменений нет": "Already up to date",
  "Обновляем…": "Refreshing…",
- "Подробности этапов": "Stage details"
+ "Подробности этапов": "Stage details",
+ "Нужен новый план": "New plan required",
+ "Ждём согласования": "Awaiting approval",
+ "План согласован": "Plan approved",
+ "Сверка пройдена": "Plan comparison passed",
+ "Аудит выполнен": "Audit performed",
+ "Аудит приостановлен": "Audit blocked",
+ "Отменено": "Cancelled",
+ "Есть расхождения": "Gaps found",
+ "Открыть доказательство": "Open evidence",
+ "Что мешает": "Blocker",
+ "Факт": "Actual",
+ "Ещё нет результата": "No result yet",
+ "Что сделать": "Work",
+ "Как повторить": "How to reproduce",
+ "Как принять": "Acceptance check",
+ "Чем подтвердить": "Expected proof",
+ "Почему выбран этот путь": "Why this approach",
+ "Другой вариант": "Alternative",
+ "Время": "Time",
+ "Риск": "Risk",
+ "Обратимость": "Reversibility",
+ "Сложность": "Complexity",
+ "Шаг": "Step",
+ "Фаза": "Phase",
+ "Сверка с планом": "Plan comparison",
+ "Аудит 5+ месяцев": "5+ month audit",
+ "Версия плана": "Plan version",
+ "Что изменилось": "What changed",
+ "Итог проекта": "Project outcome"
 }</script>
 <script>
 let language="ru";
@@ -560,6 +612,70 @@ function journey(s){
    <div class="checkline"><div class="metric-label">${t("Уже подтверждено")}</div><p class="checkpoint">${esc(field(s,"lastVerifiedCheckpoint")||t("Первый результат появится после проверки."))}</p></div>
    ${questions}</section><section id="stages" class="itinerary"><h2>${t("Маршрут проекта")}</h2><ol class="route">${steps}</ol></section></div>`;
 }
+function projectBoard(model){
+ if(!model)return "";
+ const {plan,status,results}=model;
+ const words={STALE:"Нужен новый план",WAITING:"Ждём согласования",APPROVED:"План согласован",REWORK:"Нужны исправления",
+  MATCHED:"Сверка пройдена",AUDITED:"Аудит выполнен",AUDIT_BLOCKED:"Аудит приостановлен",
+  CANCELLED:"Отменено",PENDING:"Ожидает",VERIFIED:"Проверено",ACTIVE:"В работе",
+  BLOCKED:"Заблокировано",PASS:"Пройдено",GAP:"Есть расхождения"};
+ function badge(v){
+  const color=["MATCHED","AUDITED"].includes(v)?"status-good":["REWORK","AUDIT_BLOCKED"].includes(v)?"status-bad":statusClass(v);
+  return '<span class="pill '+color+'">'+esc(t(words[v]||v))+'</span>';
+ }
+ const item=(name,val,cls="")=>'<p class="'+cls+'"><span class="plan-key">'+t(name)+'</span>'+esc(val)+'</p>';
+ const fields=rows=>'<div class="plan-fields">'+rows.join("")+'</div>';
+ function attachments(row,key){
+  return (row?.evidence||[]).map((file,n)=>{
+   const id='proof-'+key+'-'+n;
+   return '<a class="proof-link" href="#'+id+'">'+t("Открыть доказательство")+'</a><details class="evidence" id="'+id+'"><summary>'+esc(file.file.split("/").pop())+'</summary>'+
+    '<pre tabindex="0">'+esc(file.text)+'</pre><small>SHA-256 · '+esc(file.sha256)+'</small></details>';
+  }).join("");
+ }
+ function path(row){return (row.kind==='ui'?[row.demo.click,row.demo.see]:[row.demo.input,row.demo.action,row.demo.output]).map(esc).join(" → ")}
+ function info(row,key){
+  const fact=results[key];
+  return fields([item("План",row.expected,"pair"),item(fact?.status==="BLOCKED"?"Что мешает":"Факт",fact?.actual||t("Ещё нет результата"),"pair"),
+   ...(row.work?[item("Что сделать",row.work),'<p><span class="plan-key">'+t("Как повторить")+'</span>'+path(row)+'</p>']:[]),
+   item("Как принять",row.accept),item("Чем подтвердить",row.proof)])+attachments(fact,key);
+ }
+ function alternative(step){
+  const a=step.alternative;
+  return '<details id="why-'+step.id+'"><summary>'+t("Почему выбран этот путь")+'</summary><p>'+t("Другой вариант")+' · '+esc(a.option)+'</p>'+
+   fields([item("Время",a.time),item("Риск",a.risk),item("Обратимость",a.reversal),item("Сложность",a.complexity)])+'</details>';
+ }
+ function part(row,seq,isStep){
+  const fact=results[row.id];
+  const active=(obj)=>["ACTIVE","BLOCKED"].includes(results[obj.id]?.status);
+  const auto=active(row)||(isStep&&row.phases.some(active));
+  const selected=auto||(isStep&&seq===1);
+  const id='plan-'+row.id;
+  const childStates=(row.phases||[]).map(p=>results[p.id]?.status);
+  const state=fact?.status||(childStates.includes("BLOCKED")?"BLOCKED":childStates.includes("ACTIVE")?"ACTIVE":"PENDING");
+  return '<details id="'+id+'" class="'+(isStep?'plan-step card':'plan-phase')+'" '+(selected?'open':'')+'><summary>'+
+    '<span class="number">'+t(isStep?"Шаг":"Фаза")+' '+seq+'</span><strong>'+esc(row.title)+'</strong>'+badge(state)+'</summary>'+
+    info(row,row.id)+(isStep?'<p class="plan-note">'+esc(row.combine)+'</p>'+alternative(row)+
+    '<div class="plan-phases">'+row.phases.map((p,i)=>part(p,i+1,false)).join("")+'</div>':'')+'</details>';
+ }
+ const checks=[["comparison","Сверка с планом"],["longevity","Аудит 5+ месяцев"]].map(([key,name])=>{
+  const row=model[key];
+  return '<div class="plan-separator"><div class="plan-head"><strong>'+t(name)+'</strong>'+badge(row?.status||"PENDING")+'</div>'+
+    (row?'<p>'+esc(row.summary)+'</p>'+attachments(row,key):'')+'</div>';
+ }).join("");
+ return '<section class="project-plan"><div class="plan-head"><strong>'+t("Версия плана")+' v'+esc(plan.version)+'</strong>'+badge(status)+'</div>'+
+   (plan.changes?'<p class="plan-note">'+t("Что изменилось")+' · '+esc(plan.changes)+'</p>':'')+
+   plan.steps.map((s,i)=>part(s,i+1,true)).join("")+
+   '<div class="card"><div class="plan-head"><strong>'+t("Итог проекта")+'</strong>'+badge(results.project?.status||"PENDING")+'</div>'+
+   info(plan.outcome,"project")+checks+'</div></section>';
+}
+document.addEventListener('click',event=>{
+ const link=event.target.closest("a.proof-link");
+ if(link){
+  const panel=document.getElementById(link.hash.slice(1));
+  if(panel){panel.open=true;panel.querySelector("summary").focus({preventScroll:true})}
+ }
+});
+
 function taskBoard(tasks){
  if(!tasks.length)return '<p class="card">'+t("Задачи появятся после согласования плана.")+'</p>';
  const groups=new Map();
@@ -674,10 +790,10 @@ function render(s){
   <div class="dash-cards">
     ${metric(t("Подтверждённые требования"),r.total>0?fmtInt(r.verified||0)+(" "+t("из")+" ")+fmtInt(r.total)+" · "+coverage+"%":t("Ещё не записаны"),t("Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата."),r.total>0?coverage:null)}
     ${security.card}
-    ${metric(t("Задачи разработки"),tasks.length?tasks.filter(x=>phase(x.status)[0]==="done").length+(" "+t("из")+" ")+tasks.length:t("План составляется"),tasks.length?t("Завершённые задачи из текущего плана."):t("После согласования плана здесь появятся задачи."),tasks.length?100*tasks.filter(x=>phase(x.status)[0]==="done").length/tasks.length:null)}
+    ${metric(t("Задачи разработки"),tasks.length?tasks.filter(x=>phase(x.status)[0]==="done").length+(" "+t("из")+" ")+tasks.length:t(s.projectPlan?.status==="WAITING"?"Ждём согласования":"План составляется"),tasks.length?t("Завершённые задачи из текущего плана."):t("После согласования плана здесь появятся задачи."),tasks.length?100*tasks.filter(x=>phase(x.status)[0]==="done").length/tasks.length:null)}
   </div>
   ${(r.items||[]).length?`<section class="card"><h2 class="section-title">${t("Что вы попросили сделать")}</h2>${r.items.map(item=>`<div class="row"><span>${esc(field(item,"title"))}</span><span class="pill">${esc(statusLabel(item.status))}</span></div>`).join("")}</section>`:""}
-  <h2 id="build-flow" class="section-title">${t("Текущий план")}</h2>${taskBoard(tasks)}
+  <h2 id="build-flow" class="section-title">${t("Текущий план")}</h2>${projectBoard(s.projectPlan)}${tasks.length||!s.projectPlan?taskBoard(tasks):""}
   ${activityPanels(s)}
   <section id="engineering" class="check-group"><h2>${t("Проверки и разрешения")}</h2>
   ${security.report}
@@ -710,7 +826,15 @@ function safeRender(state,mode){
  const previous=projectionMode;
  projectionMode=mode;
  try{
+  const samePlan=lastGood?.projectPlan?.hash && lastGood.projectPlan.hash===state.projectPlan?.hash;
+  const held=samePlan?[...document.querySelectorAll(".project-plan details[id]")].map(d=>[d.id,d.open]):[];
+  const focus=document.activeElement?.closest(".project-plan details")?.id;
   render(state);
+  for(const [id,open] of held){
+   const el=document.getElementById(id);
+   if(el)el.open=open;
+  }
+  if(focus&&samePlan)document.getElementById(focus)?.querySelector("summary")?.focus({preventScroll:true});
   lastGood=state;
   displayNotice(notice);
   return true;
@@ -730,6 +854,10 @@ function selectLanguage(value,persist){
 }
 function applyLive(state){
  if(!state||!Array.isArray(state.stages))return false;
+ if(lastGood && (state.runId!==lastGood.runId || state.projectId!==lastGood.projectId ||
+    (state.progressRevision??0)<(lastGood.progressRevision??0)))return false;
+ if(lastGood?.projectPlan && (!state.projectPlan || state.projectPlan.plan.version<lastGood.projectPlan.plan.version ||
+    (state.projectPlan.plan.version===lastGood.projectPlan.plan.version && state.projectPlan.hash!==lastGood.projectPlan.hash)))return false;
  const payload=JSON.stringify(state);
  if(payload===previousPayload&&projectionMode==="LIVE")return true;
  if(!safeRender(state,"LIVE"))return false;

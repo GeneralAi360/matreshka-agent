@@ -17,3 +17,5 @@
 - Run records: <ledger>, <progress>, <dashboard>; snapshot freshness: <verified/stale/unavailable>.
 
 Resume with `начать сессию`. Reconcile actual repository state before continuing. Preserve per-run history; this file is the current pointer, not proof that checks passed.
+
+Project + run ID, plan version/hash, decision or pending question, step/phase, evidence, comparison and audit SHA/status.

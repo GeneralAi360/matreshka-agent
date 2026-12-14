@@ -35,6 +35,7 @@ SOURCE_BRIEF + U-/S-
    + AREA_CONTEXT_SET
    + DESIGN_CONTEXT_SET
    + frozen IC-xx
+→ EXPLICIT VERSION APPROVAL (all project modes)
 → RED → GREEN
 → CODE / SECURITY / DESIGN REVIEW
 → TECHNICAL / SECURITY VERIFY
@@ -43,6 +44,7 @@ SOURCE_BRIEF + U-/S-
 → G4 BLIND ACCEPTANCE
 → DESIGN DRIFT GATE
 → DOCUMENTATION DRIFT GATE
+→ INDEPENDENT PLAN COMPARISON → SEPARATE LONG-TERM AUDIT
 → FINISH / HANDOFF
 ```
 
@@ -249,3 +251,7 @@ Static validation не равна native behavior proof. До release нужны
 2. disposable native full-stack acceptance для Project + Design Intelligence, Security hardening, IC/contexts, Browser E2E, Design Review, Visual Design Check, G4, Design/Docs Drift, dashboard/recovery;
 3. 5× repeatability evidence по blocking scenarios для каждого реально заявляемого host;
 4. затем version bump и publisher/security metadata.
+
+## Проверка проектного плана
+
+[Порядок событий и восстановления](../skills/orchestrating-subagent-work/references/approved-project-plan.md) и [независимые проверки](../skills/orchestrating-subagent-work/references/project-checks.md). Из каталога плагина запустите `python3 -B scripts/test_project_plan.py`. Проверки формата, фиксации решений и ограничений на переходы выполняются без сети. Фиктивные решения в тестах не подтверждают работу независимых агентов.

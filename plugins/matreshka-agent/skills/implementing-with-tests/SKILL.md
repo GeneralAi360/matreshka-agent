@@ -5,6 +5,8 @@ description: Implement a bounded software feature or bug fix through a focused t
 
 # Implement with focused tests
 
+For project tasks require the controller’s current project/run, approved plan version and hash, phase ID and successful pre-dispatch check. Stop on stale, missing or changed scope. Return the observed result, blocker and proof for that phase.
+
 ## Establish the task boundary
 
 1. Read current request, applicable repository instructions, approved task brief and permission envelope.

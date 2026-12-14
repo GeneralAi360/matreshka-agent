@@ -113,7 +113,7 @@ Design is part of the engineering workflow, not post-hoc polish.
 
 ## Specify and plan before writing
 
-1. Apply `specifying-software-work` for raw/ambiguous/architectural/risky work using relevant `U-`, current topology/interfaces, and the accepted design outcome when UI is material.
+1. Apply `specifying-software-work` for every project (including raw/ambiguous/architectural/risky work) using relevant `U-`, current topology/interfaces, and the accepted design outcome when UI is material.
 2. Before `PLAN`, run G2 fresh brief→spec coverage. Checker gets exactly source brief + candidate specification and is prohibited from manifest/conversation/plan/tasks/Project/Design Intelligence interpretations/reports when reachable. Record `CLEAN_FRESH_NATIVE`, `CLEAN_FRESH_EXTERNAL`, `CLEAN_DEGRADED_INLINE`, `GAP`, or `BLOCKED`; later gates never rewrite the original G2 evidence class.
 3. Apply `planning-software-work` only after specification is confirmed/delegated. Pass affected area IDs, topology/runtime facts, durable interface definitions, current design identity, and only required design sections.
 4. Require spec + plan + coverage matrix + complexity tier + quality gate + affected areas + task-local routing before product writes.
@@ -124,6 +124,10 @@ Design is part of the engineering workflow, not post-hoc polish.
 9. Run G3 before first product-code write: live `U-`→task+proof, every product task→`U-`/`S-`/justified enabling step, task has one primary area/context, UI task has frozen design identity/context, and every required cross-area seam has one shared contract.
 10. Select specialists only when useful. `DESIGN_ENGINEER` routes through `designing-product-experience`; `DESIGN_REVIEWER` is read-only; `UI_SPECIALIST` implements inside the frozen design contract. Specialist routing does not add agent/turn budget or permission.
 11. Return `SPLIT_REQUIRED`, `CONTEXT_TOO_BROAD`, `DESIGN_BLOCKED`, or `DESIGN_CHANGED` rather than hiding a design/interface/context boundary.
+
+## Explicit project approval
+
+For every project, including full-auto, a direct controller invocation and recovery, follow [approved project plans](references/approved-project-plan.md). Keep product scaffolding and execution closed until the user explicitly approves this project, version and content after specification and G3. Publish the waiting question. Preserve changed scope as a new version with the prior decision and facts intact. Run `--check-plan` before every writer dispatch or resumed write, and publish phase, step and overall results with proof. Missing approval or mismatched content blocks execution.
 
 ## Keep durable state current
 
@@ -191,7 +195,7 @@ Resolve every chained skill by Matreshka package identity.
    - `DESIGN_CONFLICT` — current UI, contract, or accepted decision sources disagree materially;
    - `DESIGN_BLOCKED` — required check/update cannot be completed inside authority/capability.
 8. After design state is resolved, run Project Intelligence `DOCUMENTATION_DRIFT_GATE`: `DOCS_NOT_REQUIRED`, `DOCS_CURRENT`, `DOCS_UPDATE_REQUIRED`, `DOCS_BLOCKED`, or `DOCS_CONFLICT`. Docs follow verified behavior and never make failed behavior pass.
-9. Claim delivery `COMPLETE` only when fresh technical/security evidence, required interface/runtime/browser evidence, applicable design review/visual verification, resolved design drift, resolved documentation drift, and applicable G4 all support delivery. Then derive `RUN_RIGOR=FULL` or `DEGRADED` independently from capability evidence; never use delivery completion to erase a degraded G2/reviewer/fresh-context guarantee. Otherwise use `PARTIALLY_VERIFIED`, `BLOCKED`, `STOP_AND_RESCOPE`, or `HANDOFF_REQUIRED`.
+9. At project completion, after the gates above, **dispatch** [the two independent project checks](references/project-checks.md) in order. First a fresh plan-to-evidence comparison. Only after its PASS on the exact revision launch a different clean agent with the [long-term audit prompt](assets/long-term-audit.md). Missing independence or evidence blocks completion. Never give G4 the plan. Claim delivery `COMPLETE` only when both checks support the same candidate and fresh technical/security evidence, required interface/runtime/browser evidence, applicable design review/visual verification, resolved design drift, resolved documentation drift, and applicable G4 all support delivery. Then derive `RUN_RIGOR=FULL` or `DEGRADED` independently from capability evidence; never use delivery completion to erase a degraded G2/reviewer/fresh-context guarantee. Otherwise use `PARTIALLY_VERIFIED`, `BLOCKED`, `STOP_AND_RESCOPE`, or `HANDOFF_REQUIRED`.
 10. At the release handoff, apply the [extended security-check offer](../checking-release-security/SKILL.md#release-handoff) for the verified release scope before merge or deployment. Reopen verification for confirmed release blockers. Report additional coverage gaps separately.
 11. Apply `finishing-development-work` only for exact already-authorized Git/remote/local handoff actions. Pass current Project + Design Intelligence, design identity/drift, IC/runtime/browser/docs state, metrics, and preserved dirty state.
 

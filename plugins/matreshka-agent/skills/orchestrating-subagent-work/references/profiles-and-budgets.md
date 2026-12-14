@@ -146,3 +146,7 @@ After fixer wave run covering check + one nearest regression. Run broad suite/E2
 Browser E2E and Visual Design Check are separate evidence rows. Visual check does not create extra reviewer/fixer budget and verifier remains read-only.
 
 Store evidence as command/interaction, state, exit/signal, pass/fail counts and relevant note. Preserve raw logs/screenshots outside controller context when needed and safe.
+
+## Project completion
+
+Reserve two sequential fresh project-level assignments and a conditional recheck for each project before dispatch. These do not multiply by task. Keep task reviewer budgets and existing fixer-wave limits. Only the independent project comparison receives the complete approved user plan and linked evidence index. The other agent receives the frozen product and the separate audit brief. If a required role cannot be provided, block and record the gap.

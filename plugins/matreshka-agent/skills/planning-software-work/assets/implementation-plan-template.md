@@ -64,6 +64,10 @@ Create rows only when a user/system outcome crosses independently owned areas an
 - No cross-area seam: {{YES_NO}}
 - Contract-change policy: a frozen material contract change returns to controller reconciliation before dependent writer work continues.
 
+## User plan v{{VERSION}} · {{PROJECT_AND_RUN}}
+
+Specification ID and frozen requirements, previous version and changes, owner decision pending, content hash and scope boundaries. Copy the [structured example](project-plan-example.json) and replace all sample data. For each step and 1–3 phases include concrete work, planned result, expected proof, check and click → observation or input → action → output. Name IDs, related requirements and tasks, combined outcome, and time/risk/reversibility/complexity comparison to a real alternative. Explain why fewer steps would hide an acceptance boundary. End the user plan with the measurable outcome and end-to-end check. Actuals, approvals, blockers and proof belong in the private versioned ledger.
+
 ## Task map
 
 | Task | Result | Primary area | Role archetype | Area context | Design context | Design ID | Interfaces | Depends on | Write paths | Risk/tier |

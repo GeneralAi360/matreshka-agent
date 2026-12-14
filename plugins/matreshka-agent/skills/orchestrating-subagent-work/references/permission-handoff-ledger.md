@@ -38,7 +38,7 @@ Record at least:
 | Allowed scope | resolved root, directories/files/interfaces |
 | Inspect-only scope | readable immutable paths/systems; Project/Design recon normally starts here |
 | Forbidden scope | paths/data/systems/actions off-limits |
-| Decision delegation | profile/approach/plan/reversible technical/design direction/specialist decisions controller may make |
+| Decision delegation | profile/approach/reversible technical/design direction/specialist decisions. Project plan approval always stays with the user |
 | Matreshka state | exact specs/plans/ledger/reports/source-intent/Project Intelligence/projections/handoff paths |
 | Source intent | exact run-state path for redacted source brief/U manifest; no Git implication |
 | Project Intelligence | exact run-state/profile/interface paths; discovery itself read-only |

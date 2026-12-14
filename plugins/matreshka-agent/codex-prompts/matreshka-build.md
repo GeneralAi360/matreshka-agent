@@ -19,3 +19,5 @@ argument-hint: "[TASK]"
 Можно написать, например: `full-auto Создай локальную CRM`, `continue-project Добавь Telegram` или просто описать задачу — сценарий будет определён по read-only анализу репозитория.
 
 Если пользователь не указал сценарий, определи его по read-only анализу репозитория. Не смешивай сценарий запуска, пользовательский режим, execution profile, внутреннюю автономность controller и permissions. Ни один режим или сценарий не даёт автоматически Git, network, secrets, provider, deploy, destructive или remote authority. Реальный workflow передавай только namespaced controller Matreshka Agent; сохраняй source-intent traceability, security, review, technical verification и G4 blind acceptance. Если одну надёжную specification для задачи построить нельзя, остановись с `DECISION_MAP_REQUIRED`.
+
+После инструкции или интервью предъяви спецификацию и версию плана. Получи явное согласование пользователя и только затем начинай исполнение. Это относится и к full-auto.

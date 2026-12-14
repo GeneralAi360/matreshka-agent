@@ -1,10 +1,10 @@
 # Project onboarding and session lifecycle
 
-Required for every Build End-to-End launch and project session command. The wrapper presents the menu and gathers decisions; the source-qualified Matreshka controller owns all durable changes. This contract adds onboarding outputs, not another controller or permission system.
+For every launch/session, the wrapper collects decisions. Only the Matreshka controller owns durable changes.
 
 ## Entry and mandatory menu
 
-Show the compact launch menu on the first response to every new invocation, including one with a substantive goal, and on session start. Show `interview`, `assisted`, `full-auto` with their meanings, plus continue/adopt shortcuts. Do not repeat it on every interview answer or task transition. If a mode is already selected, mark it and continue without asking the user to select it again. With a goal but no selection, announce `assisted`; with neither a goal nor a recoverable session, show the menu and ask for the goal.
+Show the compact launch menu on the first response to every new invocation, including one with a substantive goal, and on session start. Show `interview`, `assisted`, `full-auto` with their meanings, plus continue/adopt shortcuts. Do not repeat it on every interview answer or task transition. Mark a selected mode without asking again. With a goal but no selection, announce `assisted`; with neither a goal nor a recoverable session, show the menu and ask for the goal.
 
 Normalize command text case-insensitively, trim surrounding whitespace and sentence punctuation, and match complete command phrases rather than substrings in product content:
 
@@ -26,8 +26,8 @@ Use host-provided selectable answers when available and suitable; otherwise prin
 
 1. Inspect the real project root, applicable instructions, existing folders, README, dependency manifests, specs and accepted decisions. Do not read `.env`, credentials or personal datasets to discover the stack.
 2. Resolve minimum goal, audience and specification-driven architecture using [project-layouts.md](project-layouts.md). Decide frontend, backend, data engine and hosting independently. Do not repeat answered interview questions. Preserve “unknown” facts until resolved; do not generate a speculative full-stack skeleton from “make a site”.
-3. Record the bounded write scope from current instructions. An authorized request to create the project normally covers its ordinary local scaffolding; do not add a redundant approval round. Respect an explicit read-only/no-install constraint. If writes are unavailable, return the exact planned tree and pending artifacts inline, without claiming they exist.
-4. Once stack and paths are known and local scaffolding is authorized, materialize the following before product implementation. Initialize controller ledger/run ID and the dashboard as soon as run-state writes are authorized, including during the interview; on the first successful sync open the user-visible preview or provide its clickable fallback immediately, following the opening policy in [run-observability.md](run-observability.md). Menu-only invocation without a goal creates no dummy run.
+3. Record the bounded write scope from current instructions. Defer product scaffolding until explicit plan approval. Prepare only authorized state and planning documents before that. Respect an explicit read-only/no-install constraint. If writes are unavailable, return the exact planned tree and pending artifacts inline, without claiming they exist.
+4. After plan approval, materialize authorized scaffolding before implementation. Initialize controller ledger/run ID and the dashboard as soon as run-state writes are authorized, including during the interview; on the first successful sync open the user-visible preview or provide its clickable fallback immediately, following the opening policy in [run-observability.md](run-observability.md). Menu-only invocation without a goal creates no dummy run.
 5. Existing projects keep their architecture. Add missing lifecycle artifacts within scope, merge appropriate sections without replacing existing instructions, and record equivalent existing paths. Re-running onboarding must preserve user content and avoid duplicate contexts, Feedback stores or runs. Resolve links, symlinks and nested repository boundaries before writing.
 
 | Required output | Purpose and acceptance |

@@ -11,7 +11,7 @@ Adapt this template to the actual project. Remove drafting notes and replace pla
 - Local development and commands: <canonical document; each app's cwd, runtime and real command source>.
 - Bootstrap map: <docs/bootstrap.json or mapped equivalent; structural projection, never runtime proof>.
 - Tests: <actual unit/component/integration/E2E paths and applicability>.
-- Specification and plan: <canonical paths>.
+- Spec, approved plan version/hash and decision: <paths>. Recheck before dispatch and resume.
 - Design: <root DESIGN.md for UI work, or not applicable>.
 - Verification plan and results: docs/testing.md and current run evidence.
 - Project feedback: Feedback/preferences.md; rules: Feedback/README.md.

@@ -159,6 +159,10 @@ In `FULL_AUTO`, choose safe reversible local technical/design mechanics and reco
 
 Never invent prices, offers, policies, legal copy, customer records, official brand assets, provider accounts, credentials, production URLs, payment behavior, or other business facts. Return `NEEDS_CONTEXT`, preserve placeholder, or propose local adapter/mock. Do not claim `COMPLETE` while acceptance-critical placeholder remains.
 
+## Project approval in every mode
+
+Tell the user to expect a specification followed by the smallest useful versioned plan, then an explicit approval question before product changes. This includes full-auto and resumed projects. Pass the actual answer with its project, version and message identity to the controller. Until approved show the waiting question and the plan on the dashboard. At delivery distinguish plan comparison from the separate five-month-plus audit. A session checkpoint does not trigger either.
+
 ## Enter Matreshka controller
 
 Delegate actual workflow only to controller bundled with active Matreshka Agent plugin:

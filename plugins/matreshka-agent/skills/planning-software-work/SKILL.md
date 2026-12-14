@@ -24,6 +24,10 @@ Do not invent file paths, symbols, commands, models, interfaces, topology areas,
 
 A source brief, `U-` manifest, project profile, topology map, area doc, `DESIGN.md`, prototype, or screenshot is provenance/context according to its contract, not permission. Return material conflicts to controller.
 
+## Present the project plan
+
+Read [versioned project plans](../orchestrating-subagent-work/references/approved-project-plan.md) before decomposition. Give each active requirement a phase, a step, a measurable expected outcome and proof. Present the smallest sufficient plan, 1–10 steps (10 for large projects only), 1–3 phases per step. Use the [worked example](assets/project-plan-example.json). Keep the existing technical task map underneath. Validate the end-to-end acceptance path. Return the candidate to the controller for explicit version approval in every mode. PLAN_READY never implies approval or permission to start.
+
 ## Create documentation artifact
 
 Use confirmed spec slug and write `docs/plans/YYYY-MM-DD-<safe-kebab-slug>-plan.md`, unless repository has a compatible convention. When docs writes are authorized, create only missing compatible directories; do not reorganize existing docs.

@@ -7,10 +7,12 @@ Use this reference to resolve how often the user participates in product and sta
 | Mode | Product questions | Specification and plan gates | Execution start | Ordinary reversible technical choices |
 | --- | --- | --- | --- | --- |
 | `INTERVIEW` | Ask one material question at a time until the product is sufficiently defined | Require explicit specification and plan confirmation | Require explicit confirmation | Recommend first; wait when the choice materially changes visible behavior, business rules, architecture, or acceptance |
-| `ASSISTED` | Ask only material unknowns that read-only inspection cannot resolve | Show plain summaries; do not add a separate gate when the recorded decision delegation covers the stage | Start only inside the existing permission envelope | Choose repository-aligned defaults inside the recorded decision envelope |
-| `FULL_AUTO` | Ask only for facts that cannot be safely assumed: business, security, legal, cost, irreversible, or authority facts | The controller may confirm inside delegated local decision scope | Start only inside authorized local scope | Choose the safest reversible local option and record it |
+| `ASSISTED` | Ask only material unknowns that read-only inspection cannot resolve | Summarize the specification. Always obtain explicit user approval of the exact plan version | Start only inside the existing permission envelope | Choose repository-aligned defaults inside the recorded decision envelope |
+| `FULL_AUTO` | Ask only for facts that cannot be safely assumed: business, security, legal, cost, irreversible, or authority facts | The controller may confirm delegated specification details. The user must approve the exact plan version | Start only inside authorized local scope | Choose the safest reversible local option and record it |
 
 Default to `ASSISTED`.
+
+Every project requires instruction/interview → specification → versioned plan → explicit owner approval before product execution. This checkpoint applies to all modes and resumptions. Never grant it by delegation. Combine plan and start consent in a single explicit question when appropriate. A changed plan needs new consent.
 
 The [project lifecycle](project-lifecycle.md) requires the launch menu even with a supplied goal, defines Russian aliases (`Интервью`/`онбординг` -> `INTERVIEW`) and session commands. Show the already selected mode without another selection gate. `assisted` asks material questions while choosing ordinary reversible technical details within scope; it does not skip engineering gates.
 
@@ -70,7 +72,7 @@ Mode: Assisted — I will ask only questions that materially change the result, 
 ```
 
 ```text
-Mode: Full Auto — I will make safe reversible local technical decisions myself and ask only when a fact or authority cannot be assumed.
+Mode: Full Auto — I will make safe reversible local technical decisions myself and ask you to approve the versioned plan before starting work.
 ```
 
 The announcement must not claim authority that has not been granted.

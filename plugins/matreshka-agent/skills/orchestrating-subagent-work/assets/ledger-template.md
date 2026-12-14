@@ -320,3 +320,9 @@ Preserve history across rechecks and project only the current outcome per ID. Re
 - Active turns: {{ACTIVE_OR_NONE}}
 - Stop reason: {{REASON_OR_NONE}}
 - Exact next action: {{ONE_ACTION}}
+
+## Approved project plan
+
+- Project / root / run, protected plan-ledger.json and prior versions, spec + live U/S, plan version and hash, actual owner reply reference and decision, pending question, change summary.
+- Phase → step → project, task links, expected versus actual, proof files and hashes, blockers, current position and next action.
+- Candidate revision and evidence manifest. Independent comparison agent, table, gaps and repeat decision. Separate long-term auditor, revision, synthetic observations and limitations. No completion on missing evidence or unavailable independence.

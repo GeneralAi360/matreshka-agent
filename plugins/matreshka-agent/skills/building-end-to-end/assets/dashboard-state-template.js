@@ -1,5 +1,7 @@
 // Статическая проекция Matreshka. Не является разрешением, доказательством или источником истины.
 window.MATRESHKA_RUN_STATE = {
+  "planProtocol": 1,
+  "projectId": "{{PROJECT_ID}}",
   "runId": "{{RUN_ID}}",
   "title": "{{GOAL}}",
   "locale": "ru",

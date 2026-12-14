@@ -47,13 +47,16 @@ Execution-only roles never decide the next controller action.
 | `PREFLIGHT` | New/resumed run | capabilities, baseline, risk, topology/runtime, design relevance/current design facts, permission proposal |
 | `SPECIFICATION` | Raw/ambiguous/architectural/risky/source-intent work | confirmed specification + affected areas/interfaces + accepted design outcome when UI material + applicable G1/G2 |
 | `PLAN` | Confirmed specification/bounded clear change | coverage, tier, task map, area/design context routing, frozen interface/design identities, applicable G3 |
-| `IMPLEMENT` | Write gate open for one task | scoped report/current state + area/interface/design observations |
+| `WAITING_FOR_USER` | Project plan and G3 ready | explicit versioned owner consent or revised PLAN |
+| `IMPLEMENT` | Approved version checked, write gate open for one task | scoped report/current state + area/interface/design observations |
 | `REVIEW` | Implementer report reconcilable | approval or consolidated code/security/design findings |
 | `FIX` | Confirmed blockers and fixer wave unused | bounded fix evidence without unapproved interface/design redefinition |
 | `REVERIFY` | Fix evidence exists | approval or `STOP_AND_RESCOPE` |
 | `VERIFY` | Reviews accepted | fresh technical/security evidence + required area/interface/runtime/browser E2E + visual design evidence when applicable |
 | `ACCEPTANCE` | Technical/security verification sufficient and G4 applies | blind user-intent acceptance or honest non-complete state |
-| `FINISH` | Verification/G4 known | resolved Design Drift Gate + Documentation Drift Gate + local completion/exact handoff |
+| `PLAN_COMPARISON` | Project gates through G4 and drift resolved | fresh [project check](project-checks.md) against approved plan and artifacts, gaps return to correction |
+| `LONG_TERM_AUDIT` | Plan comparison passed | different clean agent on same revision, synthetic data only |
+| `FINISH` | Verification/G4 known and required project checks accepted | resolved Design Drift Gate + Documentation Drift Gate + local completion/exact handoff |
 | `AUDIT` | Cost/context/interface/design churn/scope pressure abnormal | optimized policy/rescope |
 | `RECOVERY` | interruption/context loss | reconciled actual state, source, topology/interface/runtime/design/task/evidence and exact next action |
 | `STOPPED` | user stop/unsafe continuation | durable checkpoint, no new dispatch |
@@ -295,7 +298,7 @@ A finding needs location, violated requirement/contract, evidence, and minimal c
 | `STOP_AND_RESCOPE` | one fixer wave failed or decomposition/drift too large |
 | `PARTIALLY_VERIFIED` | material technical/security/browser/design/intent/docs evidence unresolved |
 | `HANDOFF_REQUIRED` | another authorized environment/operator must act |
-| `COMPLETE` | all acceptance/security/interface/runtime/browser/design/docs/applicable G4 gates have fresh evidence |
+| `COMPLETE` | both independent project checks when applicable and all acceptance/security/interface/runtime/browser/design/docs/applicable G4 gates have fresh evidence |
 
 ### Delivery and process-rigor semantics
 

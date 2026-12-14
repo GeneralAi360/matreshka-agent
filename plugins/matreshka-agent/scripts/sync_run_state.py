@@ -42,6 +42,7 @@ from urllib.parse import quote
 sys.dont_write_bytecode = True
 
 from stage_activity import project as project_activity
+import project_plan
 
 STATE_FILE = "dashboard-state.js"
 HTML_FILE = "dashboard.html"
@@ -56,6 +57,7 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "53ad12d921ac79fdf1090a5bc36a2377e7d9872f48d84282c9d486771175a64f",
     "ad36bb6ee299145e0f7e8d8a62e288270b1d7de913a88a4779484687f442b508",
     "3c1c75058be7440bdb0b3570d859bd1a820dff40c252a3130975641482056eaa",
     "30b23c465c6a1565e816b38006638c2cbf4c212e63ed09fb5c83f68c3db66df2",
@@ -552,6 +554,45 @@ def render_summary(state: dict[str, Any]) -> str:
             return label(fallback)
         return bilingual(value, row.get(key + "En") or value)
 
+    def saved_plan(view):
+        if not view:
+            return ""
+        plan = view["plan"]
+        status_names = {"STALE": "Нужен новый план", "WAITING": "Ждём согласования", "APPROVED": "План согласован",
+                        "REWORK": "Нужны исправления", "MATCHED": "Сверка пройдена", "AUDITED": "Аудит выполнен",
+                        "AUDIT_BLOCKED": "Аудит приостановлен", "CANCELLED": "Отменено"}
+
+        def artifacts(row):
+            return "".join('<details class="evidence"><summary>' + label("Открыть доказательство") +
+                           ' · ' + escape(file["file"]) + '</summary><pre>' + escape(file["text"]) +
+                           '</pre></details>' for file in row.get("evidence", []))
+
+        def entry(unit, index, name):
+            actual = view["results"].get(unit.get("id", "project"), {})
+            status = actual.get("status", "PENDING")
+            detail = status_names.get(status, phase(status)[1])
+            title = field(unit, "title") if index else ""
+            demo = unit.get("demo", {})
+            path = ("click", "see") if unit.get("kind") == "ui" else ("input", "action", "output")
+            directions = " → ".join(escape(demo[k]) for k in path if k in demo)
+            rows = [("План", field(unit, "expected")), ("Факт", field(actual, "actual", "Ещё нет результата")),
+                    ("Как принять", field(unit, "accept")), ("Чем подтвердить", field(unit, "proof"))]
+            if directions:
+                rows += [("Что сделать", field(unit, "work")), ("Как повторить", directions)]
+            items = "".join('<p><span class="plan-key">' + label(k) + '</span>' + value + '</p>' for k, value in rows)
+            phases = "".join(entry(p, n, "Фаза") for n, p in enumerate(unit.get("phases", []), 1))
+            return (f'<details open class="card"><summary>{label(name)} {index} <strong>{title}</strong>'
+                    f'{label(detail)}</summary><div class="plan-fields">{items}</div>'
+                    + artifacts(actual) + phases + '</details>')
+
+        head = label("Версия плана") + ' v' + str(plan["version"]) + ' · ' + label(status_names[view["status"]])
+        body = "".join(entry(step, n, "Шаг") for n, step in enumerate(plan["steps"], 1))
+        checks = ""
+        for k, name in (("comparison", "Сверка с планом"), ("longevity", "Аудит 5+ месяцев")):
+            item = view.get(k) or {}
+            checks += '<p>' + label(name) + ' · ' + label(item.get("status", "PENDING")) + ' ' + field(item, "summary") + '</p>' + artifacts(item)
+        return '<section class="project-plan"><strong>' + head + '</strong>' + body + entry(plan["outcome"], "", "Итог проекта") + checks + '</section>'
+
     def task_heading(task):
         title = field(task, "title")
         ident = task.get("id")
@@ -661,7 +702,7 @@ def render_summary(state: dict[str, Any]) -> str:
     cards = ('<div class="dash-cards">'+metric("Подтверждённые требования", confirmed,
              label("Требования — то, что вы попросили сделать. Подтверждаем каждое после проверки результата."))
              +metric("Проверки безопасности", checks, security_note, security_link=True)
-             +metric("Задачи разработки", f'{task_count} {label("из")} {len(tasks)}' if tasks else label("План составляется"),
+             +metric("Задачи разработки", f'{task_count} {label("из")} {len(tasks)}' if tasks else label("Ждём согласования" if (state.get("projectPlan") or {}).get("status")=="WAITING" else "План составляется"),
                      label("Завершённые задачи из текущего плана."))+'</div>')
     statuses = {"VERIFIED":"Проверено", "IMPLEMENTED":"Реализовано", "DEFERRED":"Отложено", "DROPPED":"Снято", "PENDING":"Ожидает"}
     requests = "".join(f'<div class="row"><span>{field(item,"title")}</span><span>{label(statuses.get(item["status"], phase(item["status"])[1]))}</span></div>' for item in req.get("items", []))
@@ -718,7 +759,7 @@ def render_summary(state: dict[str, Any]) -> str:
     version = ('<a href="https://github.com/GeneralAi360/matreshka-agent/commits/main/">'+label("Доступно обновление навыка")+'</a>') if (state.get("skillUpdate") or {}).get("status")=="AVAILABLE" else ""
     return (f'<div class="header"><h1>{field(state,"title","Прогресс проекта")}</h1><div class="metadata">{time_note}{version}</div></div>'
             + instrument + cards + (f'<section class="card"><h2>{label("Что вы попросили сделать")}</h2>{requests}</section>' if requests else '')
-            + f'<h2 id="build-flow" class="section-title">{label("Текущий план")}</h2>'+board_html+panels
+            + f'<h2 id="build-flow" class="section-title">{label("Текущий план")}</h2>'+saved_plan(state.get('projectPlan'))+(board_html if tasks or not state.get('projectPlan') else '')+panels
             + f'<section class="check-group" id="engineering"><h2>{label("Проверки и разрешения")}</h2>{security_report}{"".join(checks_rows)}<h3>{label("Разрешения")}</h3>{perm}</section>')
 
 
@@ -756,10 +797,12 @@ def apply_progress(state: dict[str, Any], event: dict[str, Any]) -> None:
     """Apply one controller handoff, preserving unrelated task and stage records."""
     if not isinstance(event, dict) or not event.get("runId") or event["runId"] != state.get("runId"):
         raise StateError("progress belongs to a different or unidentified run")
+    if state.get("planProtocol") == 1 and event.get("projectId") != state.get("projectId"):
+        raise StateError("progress belongs to a different project")
     text_fields = {"nextAction", "lastVerifiedCheckpoint"}
-    allowed = {"runId", "expectedRevision", "tasks", "stages", "waitingForUser", "securityChecks"}
+    allowed = {"runId", "expectedRevision", "tasks", "stages", "waitingForUser", "securityChecks", "planEvent", "planRef", "projectId", "candidateRevision"}
     allowed.update(text_fields | {key + "En" for key in text_fields})
-    if event.keys() - allowed or not (event.get("tasks") or event.get("stages") or event.get("securityChecks")):
+    if event.keys() - allowed or not (event.get("tasks") or event.get("stages") or event.get("securityChecks") or event.get("planEvent")):
         raise StateError("progress requires a task, stage or security update and known fields")
     revision = state.get("progressRevision", 0)
     expected = event.get("expectedRevision")
@@ -857,8 +900,16 @@ def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str],
     state_path = run_dir / STATE_FILE
     html_path = run_dir / HTML_FILE
     prefix, original = load_state(state_path)
+    plan = project_plan.prepare(run_dir, original, event)
+    prior = original.get("progressRevision", 0)
     if event is not None:
+        if original.get("waitingForUser") and any(
+            r.get("status") in ACTIVE for r in event.get("tasks", []) if isinstance(r, dict)
+        ):
+            raise StateError("task dispatch blocked while waiting for a user decision")
         apply_progress(original, event)
+    updated = project_plan.transition(run_dir, original, event, plan,
+                                      event is not None and original["progressRevision"] == prior)
     try:
         activity = project_activity(run_dir, original.get("runId"))
     except (sqlite3.Error, OSError, ValueError) as exc:
@@ -881,6 +932,7 @@ def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str],
 
     # Both prospective contents are built before either replace. Validation
     # failure therefore leaves the previous pair untouched.
+    project_plan.persist(run_dir, normalized, updated, plan, atomic_write)
     atomic_write(state_path, render_state(prefix, normalized))
     atomic_write(html_path, next_html)
     return warnings, normalized
@@ -1184,6 +1236,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Synchronize Matreshka local dashboard state safely.")
     parser.add_argument("run_dir", nargs="?", help=".matreshka/runs/<run-id> directory")
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--check-plan", action="store_true", help="check the exact approved task from stdin before dispatch")
     parser.add_argument("--progress-stdin", action="store_true", help="publish task, stage or security results from JSON on stdin")
     return parser.parse_args()
 
@@ -1197,11 +1250,17 @@ def main() -> int:
         return 2
     run_dir = Path(args.run_dir).expanduser().resolve()
     try:
+        if args.check_plan:
+            if args.progress_stdin:
+                raise StateError("choose check or publication")
+            _, state = load_state(run_dir / STATE_FILE)
+            print("DISPATCH CHECK PASS", project_plan.check_dispatch(run_dir, state, json.load(sys.stdin)))
+            return 0
         event = json.load(sys.stdin) if args.progress_stdin else None
         if args.progress_stdin and not isinstance(event, dict):
             raise StateError("expected a progress object")
         warnings, state = sync(run_dir, event)
-    except (StateError, ValueError, OSError) as exc:
+    except (StateError, ValueError, OSError, TypeError, KeyError, AttributeError) as exc:
         print(f"Matreshka run-state sync: BLOCKED — {exc}", file=sys.stderr)
         return 1
     status = state.get("stateIntegrity", {}).get("status", "PASS")

@@ -55,6 +55,9 @@ jobs:
         run: >-
           python3 -B plugins/matreshka-agent/scripts/sync_run_state.py --self-test
 
+      - name: Versioned project plans, evidence and recovery
+        run: python3 -B plugins/matreshka-agent/scripts/test_project_plan.py
+
       - name: Context hot-path budget
         run: >-
           python3 -B plugins/matreshka-agent/scripts/check_context_budget.py
