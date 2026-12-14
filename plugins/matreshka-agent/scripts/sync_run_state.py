@@ -550,6 +550,8 @@ def render_summary(state: dict[str, Any]) -> str:
     marker = '<script type="application/json" id="dashboard-en">'
     catalog = json.loads(source.split(marker, 1)[1].split("</script>", 1)[0])
 
+    diagnostics = json.loads(source.split('<script type="application/json" id="visual-diagnostics">', 1)[1].split("</script>", 1)[0])
+
     def label(key):
         return bilingual(key, catalog.get(key, key))
 
@@ -598,8 +600,17 @@ def render_summary(state: dict[str, Any]) -> str:
                 path_label = (label("Напрямую") if route == "DIRECT" else
                               label("Подключение не выбрано") if route == "NONE" else "Proxys.io · " + escape(route))
                 result = {"PASS": "Пройдено", "FAIL": "Не пройдено"}.get(check["status"], "Не проверено")
+                stage = diagnostics["stages"].get(check.get("stage"))
+                reason = diagnostics["reasons"].get(check["reason"])
+                diagnosis = [path_label]
+                if stage:
+                    diagnosis.append(label(stage))
+                if reason and label(reason) != path_label:
+                    diagnosis.append(label(reason))
+                if "requests" in check:
+                    diagnosis.append(label("Запросы к стенду") + " " + escape(str(check["requests"])))
                 observations += ('<article class="browser-observation"><strong>' + label("Проверка интерфейса") +
-                    ' · ' + label(scenario) + ' · ' + label(result) + '</strong><p>' + path_label + ' · ' +
+                    ' · ' + label(scenario) + ' · ' + label(result) + '</strong><p>' + " · ".join(diagnosis) + ' · ' +
                     escape(check["revision"][:10]) + '</p>' + artifacts(check) +
                     '<details><summary>' + label("Повторить") + '</summary><p>' +
                     label("Как подключиться: Proxys.io (какой сохранённый профиль) или напрямую?") + '</p><p>' +

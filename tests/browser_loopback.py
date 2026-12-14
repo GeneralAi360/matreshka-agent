@@ -1,5 +1,9 @@
 """Local-only browser acceptance, outside the installed skill package."""
 import http.client
+import json
+import os
+import signal
+import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from contextlib import contextmanager
 from pathlib import Path
@@ -10,7 +14,7 @@ import unittest
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins/matreshka-agent/scripts"))
-from test_browser_check import approved, command, reply, pp, rt, CONTROLS, SHA
+from test_browser_check import approved, command, reply, pp, rt, plans, cli, CONTROLS, SHA
 
 FORM = b"""<!doctype html><html><head><meta name="viewport" content="width=device-width">
 <link rel="icon" href="data:,"></head><body><h1 data-testid="heading">Local fixture</h1>
@@ -21,9 +25,13 @@ FORM = b"""<!doctype html><html><head><meta name="viewport" content="width=devic
 <img src="/dot.svg" alt=""></body></html>"""
 
 @contextmanager
-def local_site():
+def local_site(events=None):
     """Two independent listeners. The relay only serves this fixture's exact origin."""
     log = dict(direct=0, relay=0, via=0, post=0, mode="ok", redirected=0)
+
+    received, release = threading.Event(), threading.Event()
+    if events:
+        received, release = events
 
     class Silent(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -43,6 +51,21 @@ def local_site():
 
         def do_GET(self):
             log["via" if self.headers.get("X-Local-Fixture") == "relay" else "direct"] += 1
+            if self.path == "/pause":
+                received.set()
+                release.wait(10)
+                self.close_connection = True
+                return
+            if self.path == "/failure":
+                return self.respond(b"", 503)
+            if log["mode"] in ("LOAD", "ACTION", "CANCEL"):
+                body = (b'<link rel="icon" href="data:,"><input data-testid="field">'
+                        b'<output data-testid="preview" hidden>Test</output>')
+                if log["mode"] == "LOAD":
+                    return self.respond(body + b'<script src="/failure"></script>')
+                path = b"/pause" if log["mode"] == "CANCEL" else b"/failure"
+                return self.respond(body + b"<script>document.querySelector('input').oninput=()=>fetch('" +
+                                    path + b"')</script>")
             if self.path == "/redirect":
                 self.send_response(302)
                 self.send_header("Location", "/unexpected")
@@ -144,6 +167,53 @@ class Browser(unittest.TestCase):
                     self.assertEqual(result["status"], "PASS" if mode == "ok" else "FAIL")
                     self.assertEqual(result["reason"], "OBSERVED" if mode == "ok" else "INTERFACE")
             self.assertEqual(counters["post"], 0)
+
+    def test_failure_stage_and_cancellation(self):
+        events = threading.Event(), threading.Event()
+        received, release = events
+        with tempfile.TemporaryDirectory() as temp, local_site(events) as (url, _, counts):
+            root = Path(temp)
+            digest = approved(root)
+            for mode in ("LOAD", "ACTION", "CANCEL"):
+                counts["mode"] = mode
+                before = counts["direct"]
+                data = reply(url, "form", "decision-" + mode)
+                if mode == "CANCEL":
+                    cmd = [sys.executable, "-B", cli.__file__, str(root), "shop", "run1",
+                           digest, "T1-1", SHA, "form"]
+                    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, text=True,
+                                          env={**os.environ, "HOME": str(root / "empty-home")}) as proc:
+                        try:
+                            self.assertEqual(proc.stdout.readline().strip(), cli.QUESTION)
+                            data["attempt"] = json.loads(proc.stdout.readline())["attempt"]
+                            proc.stdin.write(json.dumps(data) + "\n")
+                            proc.stdin.flush()
+                            self.assertTrue(received.wait(12))
+                            proc.send_signal(signal.SIGINT)
+                            out, err = proc.communicate(timeout=15)
+                            self.assertFalse(err)
+                            self.assertEqual(proc.returncode, 2)
+                            result = json.loads(out)
+                        finally:
+                            release.set()
+                            if proc.poll() is None:
+                                proc.terminate()
+                else:
+                    result = command(root, "form", data)
+                row = pp.read(root)["visual"]["T1-1.form"]
+                receipt = json.loads((root / row["evidence"][0]["file"]).read_text())
+                display = plans.current(root)["projectPlan"]["visual"][0]
+                self.assertEqual(counts["direct"] - before, 2)
+                reason = "CANCELLED" if mode == "CANCEL" else "NETWORK"
+                self.assertEqual(result, dict(status="NOT_RUN", reason=reason, requests=2))
+                for entry in (row, receipt, display):
+                    self.assertEqual(entry["stage"], "LOAD" if mode == "LOAD" else "ACTION")
+                    for key, value in result.items():
+                        self.assertEqual(entry[key], value)
+                print("diagnostic", mode, row["stage"], reason, "browser", row["requests"],
+                      "server", counts["direct"] - before, flush=True)
+            self.assertEqual(counts["post"], 0)
 
     def test_local_relay(self):
         async def visit(data, case, nonce, stats):

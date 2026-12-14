@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import secrets
+import signal
 import sqlite3
 import sys
 from contextlib import closing
@@ -59,6 +60,7 @@ class Attempt:
         self.key = args.task + "." + args.case
         self.nonce = secrets.token_hex(16)
         self.received = None
+        self.stats = dict(stage="CHOICE", requests=0)
 
     def update(self, action, *, validate=False):
         a = self.args
@@ -97,7 +99,7 @@ class Attempt:
                 rows[self.key] = dict(projectId=a.project, runId=a.run, planHash=a.plan,
                     version=record["plan"]["version"], step=step, phase=phase, task=a.task,
                     revision=a.revision, scenario=a.case, required=required, attempt=self.nonce,
-                    route="NONE", status="NOT_RUN", reason="CHOICE", at=sync.now_iso())
+                    route="NONE", status="NOT_RUN", reason="CHOICE", stage="CHOICE", at=sync.now_iso())
             else:
                 row = rows[self.key]
                 pp.require(row["attempt"] == self.nonce and row["revision"] == a.revision
@@ -121,7 +123,7 @@ class Attempt:
             if bindings.setdefault(self.key, intent) != intent:
                 raise ChangedCriterion
             seen.append(key)
-            row.update(route=reply.get("alias", "DIRECT"), reason="RUNNING")
+            row.update(route=reply.get("alias", "DIRECT"), reason="RUNNING", stage="TARGET")
         self.update(claim, validate=True)
 
     def finish(self, result):
@@ -134,7 +136,8 @@ class Attempt:
                 used = record.setdefault("visualDecisions", [])
                 if self.received not in used:
                     used.append(self.received)
-            row.update(status=status, reason=reason, requests=count, at=sync.now_iso())
+            stage = self.stats.get("fault", self.stats["stage"])
+            row.update(status=status, reason=reason, stage=stage, requests=count, at=sync.now_iso())
             receipt = json.dumps(row, ensure_ascii=False, sort_keys=True, indent=2)
             name = "evidence/browser-" + self.nonce + ".json"
             dest = self.args.directory / name
@@ -154,6 +157,7 @@ def check(args, input_stream):
     try:
         line = input_stream.readline(4097)
         if line.strip():
+            attempt.stats["stage"] = "CONSENT"
             result = ("NOT_RUN", "INVALID", 0)
             if len(line) <= 4096:
                 raw = json.loads(line)
@@ -161,19 +165,20 @@ def check(args, input_stream):
                     attempt.received = hashlib.sha256(raw["decision"].encode()).hexdigest()
                 reply = parse_reply(line, args.case, attempt.nonce)
                 attempt.choose(reply)
-                result = runtime.run(reply, args.case, attempt.nonce)
+                result = runtime.run(reply, args.case, attempt.nonce, attempt.stats)
     except ChangedCriterion:
         result = ("NOT_RUN", "CHANGED", 0)
     except KeyboardInterrupt:
-        result = ("NOT_RUN", "CANCELLED", 0)
+        result = ("NOT_RUN", "CANCELLED", attempt.stats["requests"])
     except (ValueError, TypeError, RecursionError, UnicodeError):
         pass
     except Exception:
-        result = ("NOT_RUN", "UNAVAILABLE", 0)
+        result = ("NOT_RUN", "UNAVAILABLE", attempt.stats["requests"])
     try:
         attempt.finish(result)
     except (ValueError, sync.StateError):
-        result = ("NOT_RUN", "SCOPE", 0)
+        attempt.stats.update(stage="SCOPE", fault="SCOPE")
+        result = ("NOT_RUN", "SCOPE", result[2])
         attempt.finish(result)
     return result
 
@@ -198,4 +203,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # Background shells can leave SIGINT ignored. A controller's explicit cancel
+    # must still reach this one-shot process and preserve its local measurements.
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     sys.exit(main())

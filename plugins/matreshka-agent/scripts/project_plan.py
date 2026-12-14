@@ -355,7 +355,7 @@ def update_visual_revision(record, state, sha):
                     if task["id"] == row["task"] and task["status"] in SUCCESS:
                         task.update(status="PENDING")
                         task.pop("candidateRevision", None)
-            row.update(status="NOT_RUN", reason="STALE")
+            row.update(status="NOT_RUN", reason="STALE", stage="SCOPE")
             row.pop("evidence", None)
             row.pop("requests", None)
         record["visualRevision"] = sha

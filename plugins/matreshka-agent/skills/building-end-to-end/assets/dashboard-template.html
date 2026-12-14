@@ -214,7 +214,18 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 16px 0 }
 window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
 /*MATRESHKA_SNAPSHOT_END*/
 </script>
+<script type="application/json" id="visual-diagnostics">{"stages":{"CHOICE":"Выбор подключения","CONSENT":"Проверка ответа","TARGET":"Проверка адреса","ISOLATION":"Проверка изоляции","LAUNCH":"Запуск браузера","READY":"Подготовка сеанса","LOAD":"Загрузка страницы","ACTION":"Действие на странице","VIEW":"Проверка видимости","FINAL":"Итоговая проверка маршрута","SCOPE":"Сверка версии"},"reasons":{"CHANGED":"Изменился сценарий. Нужна новая привязка.","CHOICE":"Нужен ответ","NO_ANSWER":"Подключение не выбрано","INVALID":"Условия запуска не подтверждены","CANCELLED":"Запуск отменён","GUARD":"Нет подтверждения изоляции","PROFILE":"Профиль недоступен","EXTENSION":"Расширение не подтверждено","ROUTE":"Маршрут не подтверждён","TARGET":"Нет разрешения на адрес","PAGE":"Страница недоступна","CONTROL":"Действие недоступно","NETWORK":"Сбой загрузки","RUNNING":"Проверка выполняется","OBSERVED":"Ожидаемый результат виден","INTERFACE":"Ожидаемый результат не виден","TIMEOUT":"Время истекло","UNAVAILABLE":"Браузер или стенд недоступен","STALE":"Версия изменилась"}}</script>
 <script type="application/json" id="dashboard-en">{
+ "Проверка ответа": "Answer validation",
+ "Проверка адреса": "Target validation",
+ "Проверка изоляции": "Isolation check",
+ "Запуск браузера": "Browser startup",
+ "Подготовка сеанса": "Session preparation",
+ "Загрузка страницы": "Page load",
+ "Действие на странице": "Page action",
+ "Проверка видимости": "Visibility check",
+ "Итоговая проверка маршрута": "Final route check",
+ "Сверка версии": "Revision check",
 
  "Проверка интерфейса": "Interface check",
  "Изменился сценарий. Нужна новая привязка.": "The scenario changed. A new binding is needed.",
@@ -563,6 +574,7 @@ window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
 }</script>
 <script>
 let language="ru";
+const visualDiagnostics=JSON.parse(document.getElementById("visual-diagnostics").textContent);
 const english=JSON.parse(document.getElementById("dashboard-en").textContent);
 function t(key){return language==="en"?(english[key]??key):key}
 let lastGood=window.MATRESHKA_RUN_STATE_SNAPSHOT||null;
@@ -671,16 +683,17 @@ function visualLinks(model){
 }
 function visualCheck(model, row, index){
  const names={form:"Форма",navigation:"Навигация",mobile:"Мобильный вид"};
- const reasons={"CHANGED":"Изменился сценарий. Нужна новая привязка.","CHOICE":"Нужен ответ","NO_ANSWER":"Подключение не выбрано","INVALID":"Условия запуска не подтверждены","CANCELLED":"Запуск отменён","GUARD":"Нет подтверждения изоляции","PROFILE":"Профиль недоступен","EXTENSION":"Расширение не подтверждено","ROUTE":"Маршрут не подтверждён","TARGET":"Нет разрешения на адрес","PAGE":"Страница недоступна","CONTROL":"Действие недоступно","NETWORK":"Сбой загрузки","RUNNING":"Проверка выполняется","OBSERVED":"Ожидаемый результат виден","INTERFACE":"Ожидаемый результат не виден","TIMEOUT":"Время истекло","UNAVAILABLE":"Браузер или стенд недоступен","STALE":"Версия изменилась"};
+ const {stages,reasons}=visualDiagnostics;
  const route=row.route==="DIRECT"?t("Напрямую"):/^P-[0-9]{2,4}$/.test(row.route)?"Proxys.io · "+row.route:t("Подключение не выбрано");
  const fresh=row.planHash===model.hash && row.version===model.plan.version && row.evidence?.length;
  const verdict=fresh&&row.status==="PASS"?"Пройдено":fresh&&row.status==="FAIL"?"Не пройдено":"Не проверено";
  const color=verdict==="Пройдено"?"status-good":verdict==="Не пройдено"?"status-bad":"status-warn";
  const reason=t(reasons[row.reason]||"Условия запуска не подтверждены");
+ const diagnostic=[route,stages[row.stage]&&t(stages[row.stage]),reason!==route&&reason].filter(Boolean).join(" · ");
  const proof=(row.evidence||[]).map(f=>'<details class="evidence"><summary>'+t("Открыть доказательство")+
   '</summary><pre tabindex="0">'+esc(f.text)+'</pre><small>SHA-256 · '+esc(f.sha256)+'</small></details>').join("");
  return '<article class="browser-observation"><div class="plan-head"><strong>'+t("Проверка интерфейса")+' · '+t(names[row.scenario])+
-  '</strong><span class="pill '+color+'">'+t(verdict)+'</span></div><p>'+esc(route)+' · '+esc(reason)+'</p>'+
+  '</strong><span class="pill '+color+'">'+t(verdict)+'</span></div><p>'+esc(diagnostic)+'</p>'+
   '<small>'+t(row.required?"Обязательная":"Дополнительная")+' · '+t("Последняя попытка")+' · '+esc(displayTime(row.at))+
   ' · v'+esc(row.version)+' · '+esc(row.revision.slice(0,10))+' · '+t("Запросы к стенду")+' '+esc(row.requests??"—")+'</small>'+
   proof+'<details class="repeat" id="browser-repeat-'+index+'"><summary>'+t("Повторить")+'</summary>'+

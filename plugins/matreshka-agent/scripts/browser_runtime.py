@@ -149,11 +149,14 @@ async def visible(locator, *, scroll=True):
     }""")
 
 
-async def observe(page, reply, case):
+async def observe(page, reply, case, stats):
     """Observe a synthetic marker. Never submit a form or export visible text."""
+    stats["stage"] = "LOAD"
     response = await page.goto(reply["url"], wait_until="domcontentloaded")
     if not response or not response.ok:
         raise Stop("PAGE")
+    if stats["bad"]:
+        raise Stop("NETWORK")
     marker = page.get_by_test_id(reply["expected"])
     if case == "navigation":
         link = page.get_by_test_id(reply["control"])
@@ -164,6 +167,9 @@ async def observe(page, reply, case):
         dest = await link.evaluate("el => el.href")
         if origin(dest) != origin(reply["url"]) or dest == page.url:
             raise Stop("CONTROL")
+        if stats["bad"]:
+            raise Stop("NETWORK")
+        stats["stage"] = "ACTION"
         await link.click(timeout=4000)
         if page.url != dest:
             return False
@@ -175,9 +181,14 @@ async def observe(page, reply, case):
             return False
         if not await field.evaluate("el => el.tagName === 'INPUT' && el.type === 'text'"):
             raise Stop("CONTROL")
+        if stats["bad"]:
+            raise Stop("NETWORK")
+        stats["stage"] = "ACTION"
         await field.fill("Synthetic sample", timeout=4000)
         if await field.input_value() != "Synthetic sample":
             return False
+    else:
+        stats["stage"] = "VIEW"
     try:
         await marker.wait_for(state="visible", timeout=2000)
     except Exception as exc:
@@ -200,6 +211,8 @@ async def guarded_observation(context, reply, case, guard, stats):
     site = origin(reply["url"])
 
     def stop():
+        # Keep the first failing stage even if later callbacks run during teardown.
+        stats.setdefault("fault", stats.get("stage", "READY"))
         stats["bad"] = True
         if guard:
             stats["lost"].set()
@@ -251,10 +264,13 @@ async def guarded_observation(context, reply, case, guard, stats):
 
     session.on("Fetch.requestPaused", filter_response)
     await session.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Response"}]})
-    result = await observe(page, reply, case)
+    result = await observe(page, reply, case, stats)
     if guard and not stats["bad"]:
+        before = stats["stage"]
+        stats["stage"] = "FINAL"
         await guard.extension(context)
         await guard.verify("observed")
+        stats["stage"] = before
     if stats["bad"] or not stats["requests"]:
         raise Stop("NETWORK")
     return result
@@ -271,6 +287,7 @@ async def monitored(context, reply, case, guard, stats):
             stats["bad"] = True
             raise
 
+    stats["stage"] = "READY"
     if not guard:
         return await guarded_observation(context, reply, case, None, stats)
     if any(page.url != "about:blank" for page in context.pages):
@@ -325,20 +342,26 @@ async def browser(playwright, reply, case, guard, stats, *, fixture_proxy=None):
             if instance:
                 await instance.close()
     if guard:
+        before = stats["stage"]
+        stats["stage"] = "FINAL"
         await guard.verify("closed")
+        stats["stage"] = before
     if stats["bad"]:
         raise Stop("NETWORK")
     return passed
 
 
 async def execute(reply, case, nonce, stats):
+    stats["stage"] = "TARGET"
     approved_origin(reply["url"])
     guard = Guard(reply["alias"], nonce) if reply["choice"] == "Proxys.io" else None
     if not guard and reply["choice"] != "Напрямую":
         raise Stop("INVALID")
     try:
         if guard:
+            stats["stage"] = "ISOLATION"
             await guard.prepare()
+        stats["stage"] = "LAUNCH"
         from playwright.async_api import async_playwright
         async with async_playwright() as pw:
             return await browser(pw, reply, case, guard, stats)
@@ -347,8 +370,11 @@ async def execute(reply, case, nonce, stats):
             await guard.close()
 
 
-def run(reply, case, nonce, *, executor=execute):
-    stats = {"requests": 0, "bad": False}
+def run(reply, case, nonce, stats=None, *, executor=execute):
+    # The caller owns the counters so a cancelled event loop cannot discard them.
+    if stats is None:
+        stats = {}
+    stats.update(requests=0, bad=False, stage="TARGET")
 
     async def bounded():
         return await asyncio.wait_for(executor(reply, case, nonce, stats), LIMIT)
@@ -358,6 +384,8 @@ def run(reply, case, nonce, *, executor=execute):
         if stats["bad"] or not stats["requests"]:
             raise Stop("NETWORK")
         status, reason = ("PASS", "OBSERVED") if passed else ("FAIL", "INTERFACE")
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        status, reason = "NOT_RUN", "CANCELLED"
     except Stop as error:
         status, reason = "NOT_RUN", "NETWORK" if stats["bad"] else error.args[0]
     except (asyncio.TimeoutError, TimeoutError):
