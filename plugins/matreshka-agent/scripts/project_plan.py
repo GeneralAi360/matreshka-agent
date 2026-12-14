@@ -576,8 +576,10 @@ def transition(root, state, event, old, retry=False):
         if "nextAction" not in event:
             state.update(nextAction="Начать первую фазу", nextActionEn="Start the first phase")
     elif op == "result":
-        require(data and data["status"] in ("APPROVED", "REWORK") and not state.get("waitingForUser"),
-                "no approved work in this state")
+        # A newly blocked phase and its question are one publication, never a dispatch.
+        stopping = action.get("status") == "BLOCKED" and not start
+        require(data and data["status"] in ("APPROVED", "REWORK") and
+                (not state.get("waitingForUser") or stopping), "no approved work in this state")
         if data["comparison"]:
             state.update(verification="PENDING", blindAcceptance="PENDING")
             state.pop("verifiedRevision", None)

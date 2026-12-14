@@ -649,6 +649,34 @@ class ProjectPlans(unittest.TestCase):
         self.assertEqual(s["stages"][1]["finishedAt"], "2026-12-14T11:34:09.690112Z")
         self.assertEqual(s["stages"][2]["startedAt"], s["stages"][1]["finishedAt"])
 
+    def test_publish_blocked_result_and_question_together(self):
+        for mode in ("ASSISTED", "INTERVIEW", "FULL_AUTO"):
+            self.new_run(mode, mode=mode)
+            root = self.root
+            propose(root, self.plan)
+            approve(root)
+            send(root, tasks=[dict(id="T1-1", status="ACTIVE")],
+                 stages=[dict(id="implementation", status="ACTIVE")])
+            question = dict(question="Какой срок доставки на Юг?")
+            blocked = dict(op="result", target="P1-1", status="BLOCKED", actual="Не указан срок")
+            update = event(root, blocked, tasks=[dict(id="T1-1", status="BLOCKED")],
+                           stages=[dict(id="implementation", status="BLOCKED")], waitingForUser=question)
+            self.reject(dict(update, tasks=[dict(id="T1-1", status="ACTIVE")]))
+            sync.sync(root, update)
+            sync.sync(root, update)
+            state = sync.sync(root)[1]
+            self.assertEqual(state["progressRevision"], update["expectedRevision"] + 1)
+            self.assertEqual(state["projectPlan"]["results"]["P1-1"]["status"], "BLOCKED")
+            self.assertEqual(state["waitingForUser"], question)
+            self.assertIn(question["question"], sync.render_summary(state))
+            with self.assertRaises(ValueError):
+                check(root, self.plan)
+            self.reject(event(root, outcome()))
+            self.reject(event(root, tasks=[dict(id="T1-1", status="ACTIVE")]))
+            send(root, dict(blocked, status="ACTIVE", actual="Срок получен"), waitingForUser=None,
+                 tasks=[dict(id="T1-1", status="PENDING")])
+            check(root, self.plan)
+
     def test_original_waiting_regression(self):
         s = current(self.root)
         del s["planProtocol"]
