@@ -50,12 +50,22 @@ def local_site():
                 return
             if self.path == "/unexpected":
                 log["redirected"] += 1
+            style = b""
+            if log["mode"] == "transparent":
+                style = b'<style>h1,output,p {opacity:0}</style>'
+            if log["mode"] == "ancestor":
+                style = b'<style>body {opacity:0}</style>'
+            if log["mode"] == "static":
+                style = b'<style>output {display:block;position:absolute;top:1050px}</style>'
+            if log["mode"] == "covered":
+                style = b'<div style="position:fixed;inset:0;z-index:50;background:white"></div>'
             if self.path == "/dot.svg":
                 self.respond(b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', kind="image/svg+xml")
             elif self.path == "/detail":
-                self.respond(b'<link rel="icon" href="data:,"><p data-testid="detail">Detail</p>')
+                self.respond(b'<link rel="icon" href="data:,"><p data-testid="detail">Detail</p>' + style)
             else:
-                self.respond(FORM if log["mode"] != "broken" else FORM.replace(b'data-testid="heading"', b'data-testid="hidden"'))
+                body = FORM.replace(b' hidden>', b'>') if log["mode"] == "static" else FORM
+                self.respond(body + style if log["mode"] != "broken" else FORM.replace(b'data-testid="heading"', b'data-testid="hidden"'))
 
     class Relay(Silent):
         def do_GET(self):
@@ -120,6 +130,20 @@ class Browser(unittest.TestCase):
             self.assertEqual(command(redirect_root, "navigation", reply(url, "navigation", "redir",
                              control="redirect"))["status"], "NOT_RUN")
             self.assertEqual(counters["redirected"], 0)
+
+    def test_invisible_markers_do_not_pass(self):
+        with tempfile.TemporaryDirectory() as temp, local_site() as (url, _, counters):
+            root = Path(temp)
+            approved(root)
+            for mode, cases in (("transparent", CONTROLS), ("ancestor", ["mobile"]),
+                                ("covered", ["mobile"]), ("static", ["form"]), ("ok", CONTROLS)):
+                counters["mode"] = mode
+                for case in cases:
+                    result = command(root, case, reply(url, case, mode + "-" + case))
+                    print("visibility", mode, case, result, flush=True)
+                    self.assertEqual(result["status"], "PASS" if mode == "ok" else "FAIL")
+                    self.assertEqual(result["reason"], "OBSERVED" if mode == "ok" else "INTERFACE")
+            self.assertEqual(counters["post"], 0)
 
     def test_local_relay(self):
         async def visit(data, case, nonce, stats):

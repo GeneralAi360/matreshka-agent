@@ -122,6 +122,33 @@ class Guard:
             self.writer.close()
 
 
+async def visible(locator, *, scroll=True):
+    """Require an exposed, painted box. Playwright's 'visible' includes opacity:0."""
+    if not await locator.is_visible():
+        return False
+    if scroll:
+        await locator.scroll_into_view_if_needed(timeout=2000)
+    return await locator.evaluate("""el => {
+        if (!el.checkVisibility({opacityProperty:true, visibilityProperty:true,
+                                 checkOpacity:true, checkVisibilityCSS:true, contentVisibilityAuto:true}))
+            return false;
+        for (let p=el; p; p=p.parentElement) {
+            const s=getComputedStyle(p);
+            if (Number(s.opacity)===0 || s.filter.includes('opacity(0)')) return false;
+        }
+        // Conservative geometric check. Never return DOM text or a screenshot.
+        return [...el.getClientRects()].some(r=>{
+            const x=Math.max(0,r.left), y=Math.max(0,r.top);
+            const w=Math.min(innerWidth,r.right)-x, h=Math.min(innerHeight,r.bottom)-y;
+            if (w<1 || h<1) return false;
+            return [0.2,0.5,0.8].some(a=>[0.2,0.5,0.8].some(b=>{
+                const hit=document.elementFromPoint(x+a*w,y+b*h);
+                return hit!==null && el.contains(hit);
+            }));
+        });
+    }""")
+
+
 async def observe(page, reply, case):
     """Observe a synthetic marker. Never submit a form or export visible text."""
     response = await page.goto(reply["url"], wait_until="domcontentloaded")
@@ -130,6 +157,8 @@ async def observe(page, reply, case):
     marker = page.get_by_test_id(reply["expected"])
     if case == "navigation":
         link = page.get_by_test_id(reply["control"])
+        if not await visible(link):
+            return False
         if not await link.evaluate("el => el.tagName === 'A' && !el.target && el.hasAttribute('href')"):
             raise Stop("CONTROL")
         dest = await link.evaluate("el => el.href")
@@ -139,9 +168,11 @@ async def observe(page, reply, case):
         if page.url != dest:
             return False
     elif case == "form":
-        if await marker.is_visible():
+        if await visible(marker):
             return False
         field = page.get_by_test_id(reply["control"])
+        if not await visible(field):
+            return False
         if not await field.evaluate("el => el.tagName === 'INPUT' && el.type === 'text'"):
             raise Stop("CONTROL")
         await field.fill("Synthetic sample", timeout=4000)
@@ -154,6 +185,8 @@ async def observe(page, reply, case):
         if isinstance(exc, MarkerTimeout):
             return False
         raise
+    if not await visible(marker, scroll=case != "mobile"):
+        return False
     if case == "mobile":
         return await marker.evaluate("""el => {
           const r=el.getBoundingClientRect();
