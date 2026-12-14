@@ -279,6 +279,26 @@ class ProjectPlans(unittest.TestCase):
         self.assertIsNone(state["projectPlan"]["longevity"])
         self.assertNotIn("finish", [r["id"] for r in state["stages"]])
 
+    def test_same_second_stage_transition(self):
+        from datetime import datetime, timezone
+        from unittest.mock import patch
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return cls(2026, 12, 14, 11, 34, 9, 690112, tzinfo=timezone.utc).astimezone(tz)
+
+        root = self.root
+        s = current(root)
+        s["stages"] = [dict(id="source", status="PASS", finishedAt="2026-12-14T11:34:09.362961Z"),
+                       dict(id="g1", status="ACTIVE", startedAt="2026-12-14T11:34:09.362963Z")]
+        (root / sync.STATE_FILE).write_text(sync.render_state("", s), encoding="utf8")
+        with patch.object(sync, "datetime", Clock):
+            self.reject(event(root, stages=[dict(id="g1", status="PASS", finishedAt="2026-12-14T11:34:09Z")]))
+            s = send(root, stages=[dict(id="g1", status="PASS"), dict(id="spec", status="ACTIVE")])
+        self.assertEqual(s["stages"][1]["finishedAt"], "2026-12-14T11:34:09.690112Z")
+        self.assertEqual(s["stages"][2]["startedAt"], s["stages"][1]["finishedAt"])
+
     def test_original_waiting_regression(self):
         s = current(self.root)
         del s["planProtocol"]
