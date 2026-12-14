@@ -6,7 +6,11 @@ This helper is intentionally narrower than a runtime/dashboard server:
 - it never opens a browser;
 - it never starts/stops/kills a process;
 - it never binds a port or uses the network;
-- it never changes the ledger, product code, DESIGN.md, Git, or remote state.
+- it never changes product code, DESIGN.md, Git, or remote state.
+
+For versioned runs it also persists controller events and recovery state in
+private plan-ledger.json and archives earlier versions in plan-vN.json.
+The --check-plan command only reads the run.
 
 It validates ``dashboard-state.js``, enforces deterministic projection
 invariants, atomically rewrites the normalized state, and embeds the same

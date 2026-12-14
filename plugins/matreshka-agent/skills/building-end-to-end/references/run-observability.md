@@ -56,31 +56,32 @@ Therefore:
 5. a render exception must not permanently kill future polling;
 6. a broken new state must never overwrite the last valid embedded snapshot.
 
-Snapshot state is still projection only. It cannot supersede ledger/current evidence.
+Snapshots never override the ledger or evidence.
 
 ## A2 — atomic run-state synchronizer
 
-When the current host exposes the active Matreshka package path and local command execution for authorized run-state writes, prefer:
+With the active package and authorized local writes, prefer:
 
 ```text
 python3 -B <plugin-root>/scripts/sync_run_state.py \
   .matreshka/runs/<run-id>
 ```
 
-Run it after a meaningful dashboard-state update and before relying on the projection for handoff/recovery.
+Run after meaningful updates and before handoff or recovery.
 
-The helper is intentionally narrow:
+The synchronizer performs these checks and writes.
 
 - parses/validates `dashboard-state.js`;
 - checks deterministic stage/projection invariants;
 - derives only non-semantic exact timestamps that are mechanically provable;
+- persists private `plan-ledger.json` and archives previous versions as `plan-vN.json` for versioned runs;
 - atomically rewrites normalized dashboard state;
 - atomically refreshes the embedded HTML snapshot;
 - leaves the previous last-known-good dashboard untouched on validation failure.
 
-It **does not** start a server, bind a port, open a browser, install anything, kill processes, modify product code/tests/ledger/`DESIGN.md`, use Git/network/secrets/remotes, or grant authority.
+It **does not** start a server, bind a port, open a browser, install anything, kill processes, modify product code/tests/`DESIGN.md`, use Git/network/secrets/remotes, or grant authority.
 
-The command itself requires the same run-state write + local-command authority already needed for those changes. If executing the helper is unavailable, use an equivalent host-native atomic write/validation path and record the weaker guarantee; never pretend synchronization ran.
+Back up the whole run, evidence, source documents and checkpoint together. Export dashboard files only. Run-state write and local-command authority are required. If unavailable, validate and write atomically on the host and record the weaker guarantee.
 
 ## A3 — stage transition invariants
 
@@ -288,7 +289,7 @@ Dashboard remains dependency-free.
 
 ## Waiting for an answer and completion
 
-When the controller actually asks a gating question, project `waitingForUser: {"question": "..."}` in the user’s language. Clear it to null as soon as the answer is reconciled; recover it from the ledger on resume. Show the same question in the embedded view, tab title and saved summary. A next action alone does not imply waiting. Never include a credential value. COMPLETE needs affirmative technical and blind acceptance, G1, G2, plan/G3, G4 and no unfinished product stage/task or pending question. Preserve the prior snapshot on contradictory input. Git publication remains separate.
+When the controller actually asks a gating question, project `waitingForUser: {"question": "..."}` in the user’s language. Clear it to null as soon as the answer is reconciled; recover it from the ledger on resume. Show the same question in the embedded view, tab title and saved summary. A next action alone does not imply waiting. Never include a credential value. COMPLETE needs affirmative technical and blind acceptance, G1, G2, plan/G3, G4 and no unfinished product stage/task or pending question. Versioned projects also require plan comparison and subsequent audit on the same revision before finish. Preserve the prior snapshot on contradictory input. Git publication remains separate.
 
 ## Update events
 
