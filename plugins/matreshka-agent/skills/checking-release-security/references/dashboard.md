@@ -18,7 +18,7 @@ Only the controller publishes to the [current run](../../building-end-to-end/ref
 
 `requiredForRelease` defaults to true for a new row. Use false only for explicitly supplementary coverage or a non-blocking observation outside required controls. A confirmed release blocker must be marked required. Required checks cannot be downgraded by a progress update. An incomplete required row withdraws stale success. Only the controller can restore readiness after verification.
 
-Example of the original security fields. For versioned projects, add the current `projectId` and, after proposal, `planRef` at the event root per the [project protocol](../../orchestrating-subagent-work/references/approved-project-plan.md).
+Example of the original security fields. For versioned projects, add the current `projectId` and, after proposal, `planRef` at the event root. For PASS use the exact plan ID and title and include the verified `candidateRevision` at the event root per the [project protocol](../../orchestrating-subagent-work/references/approved-project-plan.md).
 
 ```json
 {"runId":"catalog","expectedRevision":4,"securityChecks":[

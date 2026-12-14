@@ -45,16 +45,7 @@ If run-state writes are unavailable, keep the same information inline/progress a
 
 ## A1 — embedded last-known-good snapshot
 
-The dashboard must remain useful when sibling `dashboard-state.js` cannot be loaded by the host viewer (`data:`/preview/file restrictions, missing sibling resource, temporary read error).
-
-Therefore:
-
-1. `dashboard-state.js` remains the fresh projection when reachable;
-2. `dashboard.html` carries the last-known-good synchronized snapshot inside the marked block;
-3. the page renders the embedded snapshot immediately, then overlays live state when the sibling script loads;
-4. show the time of the displayed data in live and offline views. If a manual refresh fails, keep those data visible and show a short refresh message;
-5. a render exception must not permanently kill future polling;
-6. a broken new state must never overwrite the last valid embedded snapshot.
+Render the embedded snapshot immediately, even in a viewer without access to the sibling script. Overlay fresh `dashboard-state.js` when reachable. In either mode show the data time. On a failed manual refresh retain the displayed data and explain briefly. Rendering errors must not stop polling. Never overwrite a valid snapshot with broken input.
 
 Snapshots never override the ledger or evidence.
 
@@ -69,15 +60,9 @@ python3 -B <plugin-root>/scripts/sync_run_state.py \
 
 Run after meaningful updates and before handoff or recovery.
 
-The synchronizer performs these checks and writes.
+Validate `dashboard-state.js` and stage invariants. Infer only provable timestamps. Persist private `plan-ledger.json` and version archives `plan-vN.json`. Atomically replace each normalized state and embedded HTML snapshot. Reject invalid events without changing either file.
 
-- parses/validates `dashboard-state.js`;
-- checks deterministic stage/projection invariants;
-- derives only non-semantic exact timestamps that are mechanically provable;
-- persists private `plan-ledger.json` and archives previous versions as `plan-vN.json` for versioned runs;
-- atomically rewrites normalized dashboard state;
-- atomically refreshes the embedded HTML snapshot;
-- leaves the previous last-known-good dashboard untouched on validation failure.
+Missing or changed evidence, reports or archives block refresh with a nonzero exit and a blocked view. Preserve the ledger. Restore originals, sync, then check dispatch. Unversioned snapshots are read-only. Migrate to a new run and obtain approval.
 
 It **does not** start a server, bind a port, open a browser, install anything, kill processes, modify product code/tests/`DESIGN.md`, use Git/network/secrets/remotes, or grant authority.
 

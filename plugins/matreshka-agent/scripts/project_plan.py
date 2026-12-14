@@ -125,12 +125,113 @@ def read(root):
     require(not file.is_symlink(), "unsupported ledger link")
     if not file.exists():
         return None
-    data = json.loads(file.read_text(encoding="utf-8"))
+    return unpack_record(file.read_bytes())
+
+
+def unpack_record(raw):
+    data = json.loads(raw.decode("utf-8"))
     require(isinstance(data, dict) and data.get("schema") == 1, "unknown ledger format")
     require(data["seal"] == digest({k: v for k, v in data.items() if k != "seal"}), "ledger changed")
     require(data["hash"] == digest(data["plan"]), "plan content changed")
     check_plan(data["plan"])
     return data
+
+
+class MissingSource(ValueError):
+    """A restorable file problem, distinct from an invalid proposed update."""
+
+
+def check_sources(root, record):
+    """Validate accepted evidence and the chain of approved versions before reuse."""
+    checked = {}
+    while True:
+        def verify(item):
+            name = item["file"]
+            try:
+                if name not in checked:
+                    checked[name] = proof(root, [name])[0]
+                actual = checked[name]
+                require(actual["sha256"] == item["sha256"] and
+                        actual["text"] == (item["text"] if "text" in item else historical_text(item)),
+                        "proof changed")
+            except (ValueError, OSError) as exc:
+                raise MissingSource(name) from exc
+
+        for row in (*record["results"].values(), *record["rechecks"]):
+            if row.get("status") == "VERIFIED":
+                for item in row["evidence"]:
+                    verify(item)
+        for decision in [record, *record["rechecks"]]:
+            for key in POST:
+                if decision.get(key):
+                    for item in decision[key]["evidence"]:
+                        verify(item)
+
+        version = record["plan"]["version"]
+        if version == 1:
+            return
+        name = f"plan-v{version - 1}.json"
+        path = root / name
+        try:
+            require(not path.is_symlink(), "linked archive")
+            raw = path.read_bytes()
+            if "archiveSha256" in record:
+                require(hashlib.sha256(raw).hexdigest() == record["archiveSha256"], "archive changed")
+            earlier = unpack_record(raw)
+            assert_identity(earlier, record)
+            require(earlier["plan"]["version"] == version - 1 and record["previous"] == earlier["hash"]
+                    and earlier["owner"] == record["owner"] and earlier["worker"] == record["worker"]
+                    and record["decisions"][:len(earlier["decisions"])] == earlier["decisions"],
+                    "archive chain mismatch")
+        except (KeyError, TypeError, ValueError, OSError, AttributeError) as exc:
+            raise MissingSource(name) from exc
+        record = earlier
+
+
+def archive_content(record):
+    """Compare transactions without refresh times, never ignoring decisions or facts."""
+    stable = {k: v for k, v in record.items() if k != "seal"}
+    snap = dict(stable["recovery"])
+    integrity = dict(snap.get("stateIntegrity") or {})
+    # Derived sync diagnostics also clear on a no-op refresh after a normalization.
+    for key in ("lastSyncedAt", "snapshotUpdatedAt", "status", "findingsCount", "normalizations"):
+        integrity.pop(key, None)
+    snap["stateIntegrity"] = integrity
+    stable["recovery"] = snap
+    return stable
+
+
+def blocked_snapshot(snapshot, name):
+    """Invalidate the live projection, never edit the sealed facts to reflect a temporary loss."""
+    state = copy.deepcopy(snapshot)
+    state.update(recoveryIssue=name, deliveryStatus="BLOCKED", verification="BLOCKED",
+                 blindAcceptance="BLOCKED", waitingForUser=None, lastVerifiedCheckpoint=None,
+                 nextAction=f"Восстановите исходный файл {name} из резервной копии проекта и повторите синхронизацию.",
+                 nextActionEn=f"Restore the original {name} from this project's backup and sync again.")
+    state.pop("lastVerifiedCheckpointEn", None)
+    state.pop("verifiedRevision", None)
+    board = state["projectPlan"]
+    board["status"] = "BLOCKED"
+    for row in board["results"].values():
+        row.update(status="BLOCKED", actual="Нужна проверка файлов", actualEn="Files require verification", evidence=[])
+    for key in POST:
+        if board.get(key):
+            board[key].update(status="BLOCKED", summary="Нужна проверка файлов", summaryEn="Files require verification", evidence=[])
+    for task in state["tasks"]:
+        if task["status"] in SUCCESS | {"ACTIVE", "IN_PROGRESS"}:
+            task["status"] = "BLOCKED"
+    for row in state["stages"]:
+        if row["id"] in DELIVERY + ("finish",) and row["status"] in SUCCESS | {"ACTIVE", "IN_PROGRESS"}:
+            row["status"] = "BLOCKED"
+    for row in (state.get("security") or {}).get("checks", []):
+        if row["status"] == "PASS":
+            row.update(status="BLOCKED", summary="Нужна проверка файлов", summaryEn="Files require verification")
+    req = state.get("requirements") or {}
+    req["verified"] = 0
+    for row in req.get("items", []):
+        if row["status"] in SUCCESS:
+            row["status"] = "BLOCKED"
+    return state
 
 
 def project(record):
@@ -156,6 +257,7 @@ def check_dispatch(root, state, request):
     record = read(root)
     require(record, "missing private ledger")
     assert_identity(record, state)
+    check_sources(root, record)
     reference(record, request["planRef"])
     require(request["runId"] == record["runId"] and record["hash"] == digest(request["plan"]),
             "wrong run or changed specification/plan")
@@ -258,6 +360,59 @@ def require_results(root, record, sha):
                 "incomplete or changed evidence")
 
 
+def bind_checks(record, state, event):
+    """Remember the revision of each new attestation. A later summary cannot re-stamp it."""
+    previous = (record.get("recovery", {}).get("requirements") or {}).get("items", [])
+    prior = {r["id"]: r for r in previous if "id" in r}
+    sha = state.get("verifiedRevision")
+    rows = (state.get("requirements") or {}).get("items", [])
+    for row in rows:
+        require(isinstance(row, dict), "invalid requirement row")
+        old = prior.get(row.get("id"), {})
+        if record["plan"]["version"] == 1 and "planHash" not in old:
+            # Runs created before per-row version binding cannot have a predecessor at v1.
+            row.setdefault("planHash", record["hash"])
+        if row.get("status") == "VERIFIED" and "candidateRevision" not in row:
+            # Accept the existing full-sync contract only at the transition to VERIFIED.
+            if old.get("status") != "VERIFIED" and sha and not event:
+                row["candidateRevision"] = sha
+    if event.get("securityChecks"):
+        current = {r["id"]: r for r in state["security"]["checks"]}
+        bindings = record.setdefault("securityBindings", {})
+        for change in event["securityChecks"]:
+            key = change["id"]
+            bindings.pop(key, None)
+            if current[key]["status"] == "PASS":
+                bindings[key] = [revision(event), digest(current[key])]
+
+
+def check_requirements(record, state, sha):
+    """Join mandatory IDs to their exact rows, covered by require_results on this SHA."""
+    expected = {r["id"]: r["title"] for r in record["plan"]["spec"]["requirements"]}
+    users = {k for k in expected if not k.startswith("S-")}
+    req = state.get("requirements") or {}
+    items = req.get("items", [])
+    observed = {}
+    for row in items:
+        key = ident(row.get("id"))
+        require(key in users and key not in observed, f"unknown or duplicate requirement {key}")
+        observed[key] = row
+    checks = {r["id"]: r for r in state.get("security", {}).get("checks", [])}
+    for key, title in expected.items():
+        if key in users:
+            row = observed.get(key, {})
+            require(row.get("title") == title and row.get("status") == "VERIFIED"
+                    and row.get("candidateRevision") == sha and row.get("planHash") == record["hash"],
+                    f"missing or stale requirement {key}")
+        else:
+            row = checks.get(key, {})
+            require(row.get("title") == title and row.get("status") == "PASS" and row.get("requiredForRelease", True)
+                    and record.get("securityBindings", {}).get(key) == [sha, digest(row)],
+                    f"missing or stale check {key}")
+    require(all(type(req.get(k)) is int and req[k] == len(users) for k in ("total", "verified")),
+            "inconsistent requirement counts")
+
+
 def check_stages(state):
     sha = state.get("verifiedRevision")
     require(sha and all(r.get("candidateRevision") == sha for r in state["stages"] if r["id"] in DELIVERY)
@@ -295,6 +450,7 @@ def gate(root, record, state, action, now):
         require(record["status"] == "MATCHED" and record["comparison"]["agent"] != action["agent"]
                 and record["revision"] == action["revision"], "audit requires separate agent and matched revision")
     if action["status"] == "PASS":
+        check_requirements(record, state, action["revision"])
         require_results(root, record, action["revision"])
         check_reports(root, record)
         if op == "comparison":
@@ -317,16 +473,32 @@ def gate(root, record, state, action, now):
 
 def prepare(root, original, event):
     """Restore an interrupted publish or reject a substituted projection before applying anything."""
-    data = read(root)
+    try:
+        data = read(root)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        if original.get("projectPlan"):
+            raise MissingSource(LEDGER) from exc
+        raise
     if not data:
-        require("projectPlan" not in original, "missing private ledger, restore this run")
+        if "projectPlan" in original:
+            raise MissingSource(LEDGER)
         return None
+    if original.get("projectPlan") and (data["projectId"], data["runId"]) != (original.get("projectId"), original.get("runId")):
+        raise MissingSource(LEDGER)
     assert_identity(data, original)
+    if original.get("recoveryIssue"):
+        require(not event, "restore original files, then sync before work")
+        if original.get("progressRevision") != data["progressRevision"] or original["projectPlan"]["hash"] != data["hash"]:
+            raise MissingSource(LEDGER)
+        original.clear()
+        original.update(copy.deepcopy(data["recovery"]))
     if data["progressRevision"] == original.get("progressRevision", 0) + 1:
         original.clear()
-        original.update(data["recovery"])
-    require(original.get("progressRevision") == data["progressRevision"] and
-            original.get("projectPlan") == project(data), "unreconciled dashboard, restore this run")
+        original.update(copy.deepcopy(data["recovery"]))
+    if original.get("progressRevision") != data["progressRevision"] or original.get("projectPlan") != project(data):
+        if original.get("projectPlan"):
+            raise MissingSource(LEDGER)
+        raise ValueError("unreconciled dashboard, restore this run")
     return data
 
 
@@ -347,6 +519,7 @@ def transition(root, state, event, old, retry=False):
     if op and op != "propose":
         require(old, "propose a plan first")
     if not data and not op:
+        require(not event or "planProtocol" in state, "legacy run is read-only")
         require("planRef" not in event and "planEvent" not in event, "no matching plan")
         require(not (start and state.get("waitingForUser")), "pending user decision")
         if "planProtocol" in state:
@@ -362,16 +535,24 @@ def transition(root, state, event, old, retry=False):
         if event:
             reference(data, event.get("planRef"))
     stamp_checks(state, event)
+    if data and data["approval"] and op != "propose":
+        bind_checks(data, state, event)
     if op == "propose":
         require(not start and not event.get("tasks") and all(statuses.get(k) in SUCCESS for k in ("g1", "spec", "g2")),
                 "complete specification and G2 before proposing a plan")
         data = propose(old, state, action, now)
         state.update(tasks=[], verification="PENDING", blindAcceptance="PENDING", deliveryStatus="PENDING",
                      nextAction="Согласовать план", nextActionEn="Approve the plan", lastVerifiedCheckpoint=None)
-        required = [dict(row, status="PENDING") for row in data["plan"]["spec"]["requirements"]
+        required = [dict(row, status="PENDING", planHash=data["hash"]) for row in data["plan"]["spec"]["requirements"]
                     if not row["id"].startswith("S-")]
         if old or not (state.get("requirements") or {}).get("total"):
             state["requirements"] = dict(total=len(required), verified=0, items=required)
+        if old:
+            # Keep unresolved findings. A previously successful check is history, not proof for vNext.
+            security = state.get("security") or {}
+            remaining = [row for row in security.get("checks", []) if row["status"] != "PASS"]
+            state["security"] = dict(required=0, proved=0, blocked=0, checks=remaining)
+            state["tests"] = dict(status="PENDING", passed=0, failed=0, skipped=0)
         state.pop("lastVerifiedCheckpointEn", None)
         state.pop("verifiedRevision", None)
         state["stages"] = [s for s in state["stages"] if s["id"] not in DELIVERY + ("finish", "plan")]
@@ -404,6 +585,13 @@ def transition(root, state, event, old, retry=False):
     elif op in POST:
         require(data and data["approval"], "approval required")
         gate(root, data, state, action, now)
+        if op == "longevity" and "nextAction" not in event:
+            if action["status"] == "GAP":
+                state.update(nextAction="Рассмотрите замечания и согласуйте дальнейшую работу.",
+                             nextActionEn="Review the findings and agree on the next work.")
+            elif action["status"] == "BLOCKED":
+                state.update(nextAction="Устраните препятствие из заключения и предложите новую версию плана для согласования.",
+                             nextActionEn="Resolve the blocker in the report and propose a new plan version for approval.")
     else:
         require(not action and "planEvent" not in event, "unsupported plan action")
     require(data, "propose a plan first")
@@ -442,6 +630,8 @@ def transition(root, state, event, old, retry=False):
                     (op == "propose" or "waitingForUser" not in event), "consent is pending")
     if data["status"] in ("MATCHED", "AUDITED", "AUDIT_BLOCKED"):
         require(state.get("verifiedRevision") == data["revision"], "candidate changed after comparison")
+        if data["status"] in ("MATCHED", "AUDITED"):
+            check_requirements(data, state, data["revision"])
         require(not event.get("tasks") and all(s["id"] == "finish" for s in event.get("stages", [])),
                 "frozen candidate, propose a new version for new work")
     if state.get("deliveryStatus") == "COMPLETE" or (op != "propose" and statuses.get("finish") in SUCCESS):
@@ -453,6 +643,35 @@ def transition(root, state, event, old, retry=False):
     return data
 
 
+def historical_text(item):
+    """Decode a superseded receipt for inspection, never in place of a live file."""
+    if "text" in item:
+        raw = item["text"].encode("utf-8")
+    else:
+        import base64
+        import zlib
+        decoder = zlib.decompressobj()
+        raw = decoder.decompress(base64.b64decode(item["zlib64"], validate=True), 16385)
+        require(decoder.eof and not decoder.unused_data and len(raw) <= 16384, "invalid archived receipt")
+    require(hashlib.sha256(raw).hexdigest() == item["sha256"], "archived receipt changed")
+    return raw.decode("utf-8")
+
+
+def compact_history(record):
+    """Keep the name, original SHA and a lossless private copy. Live evidence stays plain."""
+    for row in record["rechecks"]:
+        for item in row.get("evidence", []):
+            if len(item.get("text", "")) < 512:
+                continue
+            import base64
+            import zlib
+            raw = item["text"].encode("utf-8")
+            encoded = base64.b64encode(zlib.compress(raw, 1)).decode("ascii")
+            if len(encoded) < len(raw):
+                item["zlib64"] = encoded
+                del item["text"]
+
+
 def persist(root, state, new, old, atomic_write):
     if not new:
         return
@@ -460,11 +679,20 @@ def persist(root, state, new, old, atomic_write):
         archive = root / ("plan-v%d.json" % old["plan"]["version"])
         require(not archive.is_symlink(), "linked archive")
         if archive.exists():
-            require(json.loads(archive.read_text(encoding="utf-8")) == old, "history conflict")
+            raw = archive.read_bytes()
+            require(archive_content(unpack_record(raw)) == archive_content(old), "history conflict")
         else:
-            atomic_write(archive, json.dumps(old, ensure_ascii=False, indent=2))
+            content = json.dumps(old, ensure_ascii=False, indent=2)
+            atomic_write(archive, content)
+            raw = content.encode("utf-8")
+        new["archiveSha256"] = hashlib.sha256(raw).hexdigest()
+    if state["progressRevision"] != new.get("progressRevision"):
+        compact_history(new)
     new["progressRevision"] = state["progressRevision"]
     new["recovery"] = state
+    # Ignore refresh-only diagnostics. Keep the sealed file byte-stable.
+    if old and archive_content(new) == archive_content(old):
+        return
     new.pop("seal", None)
     new["seal"] = digest(new)
     atomic_write(root / LEDGER, json.dumps(new, ensure_ascii=False, separators=(",", ":")))

@@ -495,6 +495,8 @@ window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
  "Сверка пройдена": "Plan comparison passed",
  "Аудит выполнен": "Audit performed",
  "Аудит приостановлен": "Audit blocked",
+ "Аудит завершён с замечаниями": "Audit completed with findings",
+ "Нужно восстановить файлы": "Restore missing or changed files",
  "Отменено": "Cancelled",
  "Есть расхождения": "Gaps found",
  "Открыть доказательство": "Open evidence",
@@ -587,7 +589,9 @@ function journey(s){
  const fallbackTitle=
    taskCount&&completed===taskCount?t("Задачи плана завершены"):
    taskCount&&!current.length?t("Ожидаем следующую задачу"):stageHeading;
- const title=shownTasks.length?shownTasks.map(task=>{
+ const title=s.recoveryIssue?esc(t("Нужно восстановить файлы")):
+   s.projectPlan?.status==="AUDIT_BLOCKED"?esc(t(auditLabel(s.projectPlan))):
+   shownTasks.length?shownTasks.map(task=>{
    const text=esc(field(task,"title"));
    return task.id?'<a href="#task-'+esc(encodeURIComponent(task.id))+'">'+text+'</a>':text;
  }).join(" · "):esc(fallbackTitle);
@@ -612,11 +616,14 @@ function journey(s){
    <div class="checkline"><div class="metric-label">${t("Уже подтверждено")}</div><p class="checkpoint">${esc(field(s,"lastVerifiedCheckpoint")||t("Первый результат появится после проверки."))}</p></div>
    ${questions}</section><section id="stages" class="itinerary"><h2>${t("Маршрут проекта")}</h2><ol class="route">${steps}</ol></section></div>`;
 }
+function auditLabel(model){
+ return model.longevity?.status==="GAP"?"Аудит завершён с замечаниями":"Аудит приостановлен";
+}
 function projectBoard(model){
  if(!model)return "";
  const {plan,status,results}=model;
  const words={STALE:"Нужен новый план",WAITING:"Ждём согласования",APPROVED:"План согласован",REWORK:"Нужны исправления",
-  MATCHED:"Сверка пройдена",AUDITED:"Аудит выполнен",AUDIT_BLOCKED:"Аудит приостановлен",
+  MATCHED:"Сверка пройдена",AUDITED:"Аудит выполнен",AUDIT_BLOCKED:auditLabel(model),
   CANCELLED:"Отменено",PENDING:"Ожидает",VERIFIED:"Проверено",ACTIVE:"В работе",
   BLOCKED:"Заблокировано",PASS:"Пройдено",GAP:"Есть расхождения"};
  function badge(v){
@@ -635,7 +642,7 @@ function projectBoard(model){
  function path(row){return (row.kind==='ui'?[row.demo.click,row.demo.see]:[row.demo.input,row.demo.action,row.demo.output]).map(esc).join(" → ")}
  function info(row,key){
   const fact=results[key];
-  return fields([item("План",row.expected,"pair"),item(fact?.status==="BLOCKED"?"Что мешает":"Факт",fact?.actual||t("Ещё нет результата"),"pair"),
+  return fields([item("План",row.expected,"pair"),item(fact?.status==="BLOCKED"?"Что мешает":"Факт",field(fact,"actual")||t("Ещё нет результата"),"pair"),
    ...(row.work?[item("Что сделать",row.work),'<p><span class="plan-key">'+t("Как повторить")+'</span>'+path(row)+'</p>']:[]),
    item("Как принять",row.accept),item("Чем подтвердить",row.proof)])+attachments(fact,key);
  }
@@ -660,7 +667,7 @@ function projectBoard(model){
  const checks=[["comparison","Сверка с планом"],["longevity","Аудит 5+ месяцев"]].map(([key,name])=>{
   const row=model[key];
   return '<div class="plan-separator"><div class="plan-head"><strong>'+t(name)+'</strong>'+badge(row?.status||"PENDING")+'</div>'+
-    (row?'<p>'+esc(row.summary)+'</p>'+attachments(row,key):'')+'</div>';
+    (row?'<p>'+esc(field(row,"summary"))+'</p>'+attachments(row,key):'')+'</div>';
  }).join("");
  return '<section class="project-plan"><div class="plan-head"><strong>'+t("Версия плана")+' v'+esc(plan.version)+'</strong>'+badge(status)+'</div>'+
    (plan.changes?'<p class="plan-note">'+t("Что изменилось")+' · '+esc(plan.changes)+'</p>':'')+

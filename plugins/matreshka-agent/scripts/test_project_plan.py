@@ -102,9 +102,12 @@ class ProjectPlans(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.new_run("default")
+
+    def new_run(self, name, mode="ASSISTED"):
+        self.root = Path(self.tmp.name) / name
         self.plan = sample()
-        initialize(self.root)
+        initialize(self.root, mode=mode)
         (self.root / "evidence/orders.csv").write_text("id,name\n1,Лампа\n2,Стол\n", encoding="utf8")
         (self.root / "evidence/receipt.txt").write_text("Synthetic gate test", encoding="utf8")
 
@@ -190,6 +193,10 @@ class ProjectPlans(unittest.TestCase):
         root = self.root
         propose(root, self.plan)
         approve(root)
+        self.deliver()
+
+    def deliver(self):
+        root = self.root
         for target in ("P1-1", "S1", "project"):
             send(root, outcome(target))
         send(root, stages=[dict(id=k, status="PASS") for k in pp.DELIVERY],
@@ -200,8 +207,101 @@ class ProjectPlans(unittest.TestCase):
         root = self.root
         state = current(root)
         state.update(verification="PASS", blindAcceptance="PASS", verifiedRevision=revision)
+        requirements = state["requirements"]
+        for row in requirements["items"]:
+            row.update(status="VERIFIED", candidateRevision=revision)
+        requirements["verified"] = len(requirements["items"])
         (root / sync.STATE_FILE).write_text(sync.render_state("", state), encoding="utf8")
         sync.sync(root)
+
+    def comparison(self):
+        results = current(self.root)["projectPlan"]["results"]
+        return gate(coverage={k: [e["sha256"] for e in v["evidence"]] for k, v in results.items()})
+
+    def test_required_rows_before_comparison_and_finish(self):
+        for boundary in ("comparison", "finish"):
+            for case in ("0/1", "false count", "missing", "duplicate", "wrong revision", "wrong ID"):
+                with self.subTest(boundary=boundary, case=case):
+                    self.new_run(boundary + "-" + case.replace("/", "-"))
+                    self.close()
+                    root = self.root
+                    if boundary == "finish":
+                        send(root, self.comparison())
+                        send(root, gate("longevity", "B", months=6))
+                        payload = event(root, stages=[dict(id="finish", status="COMPLETE")])
+                    else:
+                        payload = event(root, self.comparison())
+                    # Simulate changes to controller-owned rows, keeping the plan and files intact.
+                    state = current(root)
+                    req = state["requirements"]
+                    rows = req["items"]
+                    self.assertEqual([r["id"] for r in rows], ["U-01"])
+                    if case in ("0/1", "false count"):
+                        rows[0].update(status="PENDING")
+                        req["verified"] = 0 if case == "0/1" else 1
+                    elif case == "missing":
+                        rows.clear()
+                        req.update(total=0, verified=0)
+                    elif case == "duplicate":
+                        rows.append(rows[0].copy())
+                        req.update(total=2, verified=2)
+                    elif case == "wrong revision":
+                        rows[0]["candidateRevision"] = "b" * 40
+                    else:
+                        rows[0]["id"] = "U-02"
+                    (root / sync.STATE_FILE).write_text(sync.render_state("", state), encoding="utf8")
+                    self.reject(payload)
+
+    def security_plan_change(self):
+        root = self.root
+        for version, key in ((1, "S-01"), (2, "S-02")):
+            plan = sample()
+            if version == 2:
+                plan.update(version=2, changes="Replace S-01 with S-02")
+            plan["spec"]["requirements"].append(dict(id=key, title="Local check"))
+            plan["steps"][0]["phases"][0]["requirements"].append(key)
+            propose(root, plan)
+            approve(root, "reply-" + str(version))
+            if version == 1:
+                self.pass_security(key, "a" * 40)
+
+    def pass_security(self, key, revision):
+        send(self.root, candidateRevision=revision, securityChecks=[
+            dict(id=key, title="Local check", status="PASS", summary="Synthetic check")])
+
+    def test_old_security_check_cannot_cover_new_plan(self):
+        self.security_plan_change()
+        # Missing S-02 can already block the delivery gates.
+        with self.assertRaises(ValueError):
+            self.deliver()
+            send(self.root, self.comparison())
+
+    def test_security_check_on_other_revision(self):
+        self.security_plan_change()
+        self.pass_security("S-02", "b" * 40)
+        with self.assertRaises(ValueError):
+            self.deliver()
+            send(self.root, self.comparison())
+
+    def test_current_security_check_and_loss_before_complete(self):
+        self.security_plan_change()
+        self.pass_security("S-02", "a" * 40)
+        self.deliver()
+        root = self.root
+        send(root, self.comparison())
+        send(root, gate("longevity", "B", months=6))
+        state = send(root, stages=[dict(id="finish", status="COMPLETE")])
+        state["deliveryStatus"] = "COMPLETE"
+        path = root / sync.STATE_FILE
+        path.write_text(sync.render_state("", state), encoding="utf8")
+        self.assertEqual(sync.sync(root)[1]["deliveryStatus"], "COMPLETE")
+        state = current(root)
+        checks = state["security"]["checks"]
+        self.assertIn("S-02", [r["id"] for r in checks])
+        state["security"]["checks"] = [r for r in checks if r["id"] != "S-02"]
+        path.write_text(sync.render_state("", state), encoding="utf8")
+        with self.assertRaises(ValueError):
+            sync.sync(root)
 
     def test_order_independence_and_missing_evidence(self):
         self.close()
@@ -249,6 +349,256 @@ class ProjectPlans(unittest.TestCase):
             short = dict(state, tasks=state["tasks"][:count])
             with self.assertRaises(ValueError):
                 pp.transition(root,short,None,pp.read(root))
+
+    def test_reopen_quarantines_missing_or_replaced_sources(self):
+        root = self.root
+        phase = self.plan["steps"][0]["phases"][0]
+        phase["tasks"].append("T1-2")
+        propose(root, self.plan)
+        approve(root)
+        send(root, outcome(), tasks=[dict(id="T1-1", status="VERIFIED")], lastVerifiedCheckpoint="CSV")
+        path = root / "evidence/orders.csv"
+        saved = path.read_bytes()
+        sealed = (root / pp.LEDGER).read_bytes()
+        request = dict(runId="run1", planRef=ref(current(root)), plan=self.plan, task="T1-2")
+        for replacement in (None, saved.replace(b"1,", b"3,")):
+            if replacement is None:
+                path.unlink()
+            else:
+                path.write_bytes(replacement)
+            with self.assertRaises(ValueError):
+                pp.check_dispatch(root, current(root), request)
+            self.reject(event(root, tasks=[dict(id="T1-2", status="ACTIVE")]))
+            for _ in range(2):
+                with self.assertRaisesRegex(ValueError, "orders.csv"):
+                    sync.sync(root)
+                state = current(root)
+                self.assertEqual(state["projectPlan"]["results"]["P1-1"]["status"], "BLOCKED")
+                self.assertEqual(state["tasks"][0]["status"], "BLOCKED")
+                self.assertIn("orders.csv", state["nextAction"])
+                self.assertNotIn("1,Лампа", (root / sync.HTML_FILE).read_text())
+                self.assertEqual((root / pp.LEDGER).read_bytes(), sealed)
+            path.write_bytes(saved)
+            # A restored file still needs an explicit refresh before dispatch.
+            with self.assertRaises(ValueError):
+                pp.check_dispatch(root, current(root), request)
+            sync.sync(root)
+            self.assertEqual(current(root)["projectPlan"]["results"]["P1-1"]["status"], "VERIFIED")
+            pp.check_dispatch(root, current(root), request)
+
+    def test_missing_independent_report_at_reopen(self):
+        self.close()
+        root = self.root
+        send(root, self.comparison())
+        report = root / "evidence/receipt.txt"
+        original = report.read_bytes()
+        report.unlink()
+        with self.assertRaisesRegex(ValueError, "receipt.txt"):
+            sync.sync(root)
+        self.assertEqual(current(root)["projectPlan"]["comparison"]["status"], "BLOCKED")
+        report.write_bytes(original)
+        sync.sync(root)
+        send(root, gate("longevity", "B", months=6))
+
+    def test_missing_ledger_hides_stale_confirmation_until_restored(self):
+        self.close()
+        root = self.root
+        p = root / pp.LEDGER
+        old = p.read_bytes()
+        p.unlink()
+        with self.assertRaises(ValueError):
+            sync.sync(root)
+        self.assertEqual(current(root)["projectPlan"]["status"], "BLOCKED")
+        self.assertFalse(p.exists())
+        p.write_bytes(old)
+        sync.sync(root)
+        self.assertEqual(current(root)["projectPlan"]["results"]["project"]["status"], "VERIFIED")
+
+    def test_same_sha_cannot_reuse_earlier_plan_or_wrong_control(self):
+        self.close()
+        root = self.root
+        v1 = current(root)["requirements"]
+        plan = copy.deepcopy(self.plan)
+        plan.update(version=2, changes="Verify exact fields")
+        phase = plan["steps"][0]["phases"][0]
+        phase.update(accept="Each field matches")
+        phase["requirements"].append("S-02")
+        plan["spec"]["requirements"].append(dict(id="S-02", title="Local check"))
+        propose(root, plan)
+        approve(root, "yes-v2")
+        self.pass_security("S-02", "a" * 40)
+        self.deliver()
+        state = current(root)
+        good = state["requirements"]
+        state["requirements"] = v1
+        path = root / sync.STATE_FILE
+        path.write_text(sync.render_state("", state), encoding="utf8")
+        self.reject(event(root, self.comparison()))
+        state["requirements"] = good
+        path.write_text(sync.render_state("", state), encoding="utf8")
+        send(root, securityChecks=[dict(id="S-02", title="Unrelated", status="PASS", summary="Different")])
+        self.reject(event(root, self.comparison()))
+        self.pass_security("S-02", "a" * 40)
+        send(root, self.comparison())
+
+    def test_require_past_verified_receipts_including_compressed(self):
+        root = self.root
+        propose(root, self.plan)
+        approve(root)
+        path = root / "evidence/first.txt"
+        saved = b"original " * 140
+        path.write_bytes(saved)
+        send(root, outcome(file=path.name))
+        send(root, outcome())
+        sync.sync(root)
+        self.assertIn("zlib64", pp.read(root)["rechecks"][0]["evidence"][0])
+        for replacement in (None, b"edited"):
+            if replacement:
+                path.write_bytes(replacement)
+            else:
+                path.unlink()
+            with self.assertRaises(ValueError):
+                check(root, self.plan)
+            self.reject(event(root, tasks=[dict(id="T1-1", status="ACTIVE")]))
+            with self.assertRaisesRegex(ValueError, "first.txt"):
+                sync.sync(root)
+            path.write_bytes(saved)
+            sync.sync(root)
+            check(root, self.plan)
+
+    def test_reverted_ledger_and_missing_source_with_security(self):
+        root = self.root
+        propose(root, self.plan)
+        approve(root)
+        path = root / pp.LEDGER
+        old = path.read_bytes()
+        self.pass_security("S-01", "a" * 40)
+        self.deliver()
+        send(root, self.comparison())
+        send(root, gate("longevity", "B", months=6))
+        send(root, stages=[dict(id="finish", status="COMPLETE")])
+        for file, wrong in ((path, old), (root / "evidence/orders.csv", b"changed")):
+            saved = file.read_bytes()
+            file.write_bytes(wrong)
+            for _ in range(2):
+                with self.assertRaises(ValueError):
+                    sync.sync(root)
+                self.assertEqual(file.read_bytes(), wrong)
+                state = current(root)
+                self.assertEqual(state["deliveryStatus"], "BLOCKED")
+                self.assertEqual(state["security"]["checks"][0]["status"], "BLOCKED")
+                self.assertIn(file.name, state["nextAction"])
+                self.assertIn("Нужно восстановить файлы", sync.render_summary(state))
+            file.write_bytes(saved)
+            sync.sync(root)
+            self.assertEqual(current(root)["projectPlan"]["status"], "AUDITED")
+
+    def test_retry_after_normalization(self):
+        root = self.root
+        propose(root, self.plan)
+        approve(root)
+        send(root, stages=[dict(id="implementation", status="PASS")])
+        send(root, stages=[dict(id="review", status="ACTIVE")])
+        state = current(root)
+        next(s for s in state["stages"] if s["id"] == "implementation")["finishedAt"] = None
+        (root / sync.STATE_FILE).write_text(sync.render_state("", state), encoding="utf8")
+        sync.sync(root)
+        self.assertTrue(current(root)["stateIntegrity"]["normalizations"])
+        path = root / "plan-v1.json"
+        before = (root / pp.LEDGER).read_bytes()
+        path.write_bytes(before)
+        sync.sync(root)
+        self.assertFalse(current(root)["stateIntegrity"]["normalizations"])
+        self.assertEqual(propose(root, dict(self.plan, version=2, changes="Additional field"))["projectPlan"]["status"], "WAITING")
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_blocked_audit_next_action_preserves_prior_report(self):
+        self.close()
+        root = self.root
+        send(root, self.comparison())
+        state = send(root, gate("longevity", "B", status="BLOCKED", months=6))
+        self.reject(event(root, gate("longevity", "C", months=6)))
+        proposal = propose(root, dict(self.plan, version=2, changes="Resolve the audit blocker"))
+        self.assertEqual(proposal["projectPlan"]["status"], "WAITING")
+        archive = pp.unpack_record((root / "plan-v1.json").read_bytes())
+        self.assertEqual(archive["longevity"], state["projectPlan"]["longevity"])
+        self.assertIn("новую версию плана", state["nextAction"])
+        self.assertIn("new plan version", state["nextActionEn"])
+
+    def test_gap_label_is_distinct_from_blocked_audit(self):
+        for verdict, label in [("GAP", "Аудит завершён с замечаниями"), ("BLOCKED", "Аудит приостановлен")]:
+            self.new_run(verdict)
+            self.close()
+            send(self.root, self.comparison())
+            state = send(self.root, gate("longevity", "B", status=verdict, months=6))
+            self.assertIn(label, sync.render_summary(state))
+            self.assertIn("согласуйте" if verdict == "GAP" else "препятствие", state["nextAction"])
+            self.assertIn("Есть расхождения" if verdict == "GAP" else "Заблокировано", sync.render_summary(state))
+            self.reject(event(self.root, stages=[dict(id="finish", status="COMPLETE")]))
+
+    def test_interrupted_archive_and_history_chain(self):
+        self.close()
+        root = self.root
+        old = pp.read(root)
+        path = root / "plan-v1.json"
+        path.write_bytes((root / pp.LEDGER).read_bytes())
+        before = path.read_bytes()
+        sync.sync(root)
+        v2 = dict(self.plan, version=2, changes="New format")
+        propose(root, v2)
+        self.assertEqual(before, path.read_bytes())
+        self.assertEqual(current(root)["projectPlan"]["status"], "WAITING")
+        approve(root, "v2-yes")
+        check(root, v2)
+        for bad in (None, before + b" ", before.replace(b"orders", b"alerts")):
+            if bad is None:
+                path.unlink()
+            else:
+                path.write_bytes(bad)
+            with self.assertRaisesRegex(ValueError, "plan-v1.json"):
+                sync.sync(root)
+            with self.assertRaises(ValueError):
+                check(root, v2)
+            path.write_bytes(before)
+            sync.sync(root)
+            check(root, v2)
+        other = copy.deepcopy(old)
+        other["results"]["project"]["actual"] = "Different result"
+        other.pop("seal")
+        other["seal"] = pp.digest(other)
+        path.write_text(json.dumps(other))
+        with self.assertRaisesRegex(ValueError, "plan-v1.json"):
+            sync.sync(root)
+
+    def test_history_roundtrip_and_refresh_without_rewriting_facts(self):
+        root = self.root
+        propose(root, self.plan)
+        approve(root)
+        for n in range(5):
+            name = f"day-{n}.txt"
+            text = f"День {n}\n" + ("Лампа,2\n" * 640)
+            (root / "evidence" / name).write_text(text, encoding="utf8")
+            send(root, dict(op="result", target="P1-1", status="ACTIVE",
+                            actual=f"Import {n}", evidence=["evidence/" + name]))
+        history = pp.read(root)["rechecks"]
+        self.assertEqual(len(history), 4)
+        self.assertLess(len(json.dumps(history).encode()), 8192)
+        for entry in history:
+            item = entry["evidence"][0]
+            self.assertEqual(pp.historical_text(item), (root / item["file"]).read_text(encoding="utf8"))
+        saved = (root / pp.LEDGER).read_bytes()
+        sync.sync(root)
+        self.assertEqual((root / pp.LEDGER).read_bytes(), saved)
+
+    def test_legacy_snapshot_is_read_only(self):
+        root = self.root
+        state = current(root)
+        del state["planProtocol"]
+        (root / sync.STATE_FILE).write_text(sync.render_state("", state))
+        before = {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()}
+        sync.sync(root)
+        self.reject(event(root, stages=[dict(id="implementation", status="ACTIVE")]))
+        self.assertEqual(before, {p.name: p.read_bytes() for p in root.iterdir() if p.is_file()})
 
     def test_revoked_approval(self):
         for sid in ("g1", "spec", "g2", "plan"):

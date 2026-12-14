@@ -14,8 +14,9 @@ The --check-plan command only reads the run.
 
 It validates ``dashboard-state.js``, enforces deterministic projection
 invariants, atomically rewrites the normalized state, and embeds the same
-last-known-good snapshot into ``dashboard.html``.  If validation fails, neither
-file is changed, so a bad state update cannot destroy the last usable dashboard.
+current snapshot into ``dashboard.html``. Invalid events cannot replace the
+last usable dashboard. On a plain refresh, a missing source instead publishes
+a blocked view while preserving the original sealed record.
 
 Usage from a resolved Matreshka package path::
 
@@ -34,18 +35,14 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import sys
-import tempfile
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 sys.dont_write_bytecode = True
 
-from stage_activity import project as project_activity
 import project_plan
 
 STATE_FILE = "dashboard-state.js"
@@ -61,6 +58,7 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "ac60bfd2780a1a32f16ed61140b8d67c5d05a47906abfbe587c1ab2dc4514ba8",
     "53ad12d921ac79fdf1090a5bc36a2377e7d9872f48d84282c9d486771175a64f",
     "ad36bb6ee299145e0f7e8d8a62e288270b1d7de913a88a4779484687f442b508",
     "3c1c75058be7440bdb0b3570d859bd1a820dff40c252a3130975641482056eaa",
@@ -125,6 +123,7 @@ def parse_iso(value: Any) -> datetime | None:
 
 
 def atomic_write(path: Path, text: str) -> None:
+    import tempfile
     path.parent.mkdir(parents=True, exist_ok=True)
     mode = path.stat().st_mode if path.exists() else None
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
@@ -545,6 +544,7 @@ def bilingual(ru, en):
 
 def render_summary(state: dict[str, Any]) -> str:
     """Render an offline, script-independent dashboard using the same UI catalog."""
+    from urllib.parse import quote
     source = TEMPLATE.read_text(encoding="utf-8")
     marker = '<script type="application/json" id="dashboard-en">'
     catalog = json.loads(source.split(marker, 1)[1].split("</script>", 1)[0])
@@ -558,13 +558,17 @@ def render_summary(state: dict[str, Any]) -> str:
             return label(fallback)
         return bilingual(value, row.get(key + "En") or value)
 
+    view = state.get("projectPlan") or {}
+    audit_state = ("Аудит завершён с замечаниями" if (view.get("longevity") or {}).get("status") == "GAP"
+                   else "Аудит приостановлен")
+
     def saved_plan(view):
         if not view:
             return ""
         plan = view["plan"]
         status_names = {"STALE": "Нужен новый план", "WAITING": "Ждём согласования", "APPROVED": "План согласован",
                         "REWORK": "Нужны исправления", "MATCHED": "Сверка пройдена", "AUDITED": "Аудит выполнен",
-                        "AUDIT_BLOCKED": "Аудит приостановлен", "CANCELLED": "Отменено"}
+                        "AUDIT_BLOCKED": audit_state, "BLOCKED": "Нужно восстановить файлы", "CANCELLED": "Отменено"}
 
         def artifacts(row):
             return "".join('<details class="evidence"><summary>' + label("Открыть доказательство") +
@@ -594,7 +598,9 @@ def render_summary(state: dict[str, Any]) -> str:
         checks = ""
         for k, name in (("comparison", "Сверка с планом"), ("longevity", "Аудит 5+ месяцев")):
             item = view.get(k) or {}
-            checks += '<p>' + label(name) + ' · ' + label(item.get("status", "PENDING")) + ' ' + field(item, "summary") + '</p>' + artifacts(item)
+            verdict = {"PASS": "Пройдено", "GAP": "Есть расхождения", "BLOCKED": "Заблокировано"}
+            checks += ('<p>' + label(name) + ' · ' + label(verdict.get(item.get("status"), "Ожидает")) +
+                       ' ' + field(item, "summary") + '</p>' + artifacts(item))
         return '<section class="project-plan"><strong>' + head + '</strong>' + body + entry(plan["outcome"], "", "Итог проекта") + checks + '</section>'
 
     def task_heading(task):
@@ -654,6 +660,10 @@ def render_summary(state: dict[str, Any]) -> str:
             current = label("Ожидаем следующую задачу")
     elif not stages or not applicable:
         pct, progress_note = None, label("Ход работы ещё не записан.")
+    if state.get("recoveryIssue"):
+        current = label("Нужно восстановить файлы")
+    elif view.get("status") == "AUDIT_BLOCKED":
+        current = label(audit_state)
     clarification = state.get("clarifications") or {}
     show_questions = waiting or any(key in stages and stages[key].get("status") in ACTIVE for key in ("source", "g1"))
     question_progress = ""
@@ -891,6 +901,15 @@ def apply_progress(state: dict[str, Any], event: dict[str, Any]) -> None:
 
 
 def sync(run_dir: Path, event: dict[str, Any] | None = None) -> tuple[list[str], dict[str, Any]]:
+    # Unversioned snapshots are archived. Even opening them must not create a lock file.
+    if not (run_dir / project_plan.LEDGER).exists():
+        _, snapshot = load_state(run_dir / STATE_FILE)
+        if "planProtocol" not in snapshot and "projectPlan" not in snapshot:
+            if event is not None:
+                raise StateError("legacy run is read-only; migrate and approve a new run")
+            normalized, warnings = normalize_and_validate(snapshot)
+            return [*warnings, "legacy snapshot is read-only"], normalized
+    import sqlite3
     # SQLite supplies an OS-released, cross-platform writer lock for both entry points.
     try:
         with closing(sqlite3.connect(run_dir / ".dashboard-sync.lock", timeout=10)) as lock:
@@ -900,11 +919,45 @@ def sync(run_dir: Path, event: dict[str, Any] | None = None) -> tuple[list[str],
         raise StateError("could not acquire the dashboard writer lock") from exc
 
 
+def render_panel(html_path, normalized):
+    try:
+        html = html_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise StateError(f"cannot read {html_path}: {exc}") from exc
+    layout = re.sub(
+        rf"{re.escape(SUMMARY_START)}.*?{re.escape(SUMMARY_END)}|"
+        rf"{re.escape(SNAPSHOT_START)}.*?{re.escape(SNAPSHOT_END)}",
+        "", html, flags=re.DOTALL,
+    )
+    if hashlib.sha256(layout.encode("utf-8")).hexdigest() in LEGACY_LAYOUTS and TEMPLATE.is_file():
+        html = TEMPLATE.read_text(encoding="utf-8")
+    return embed_snapshot(html, normalized)
+
+
+def publish_view(run_dir, prefix, state):
+    normalized, warnings = normalize_and_validate(state)
+    html = render_panel(run_dir / HTML_FILE, normalized)
+    atomic_write(run_dir / STATE_FILE, render_state(prefix, normalized))
+    atomic_write(run_dir / HTML_FILE, html)
+    return warnings, normalized
+
+
 def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str], dict[str, Any]]:
+    import sqlite3
+    from stage_activity import project as project_activity
     state_path = run_dir / STATE_FILE
     html_path = run_dir / HTML_FILE
     prefix, original = load_state(state_path)
-    plan = project_plan.prepare(run_dir, original, event)
+    plan = None
+    try:
+        plan = project_plan.prepare(run_dir, original, event)
+        if plan:
+            project_plan.check_sources(run_dir, plan)
+    except project_plan.MissingSource as exc:
+        if event is None:
+            snapshot = plan["recovery"] if plan else original
+            publish_view(run_dir, prefix, project_plan.blocked_snapshot(snapshot, str(exc)))
+        raise StateError(f"missing or changed {exc}; restore original file and sync") from exc
     prior = original.get("progressRevision", 0)
     if event is not None:
         if original.get("waitingForUser") and any(
@@ -921,18 +974,7 @@ def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str],
     if activity is not None:
         original["stageActivity"] = activity
     normalized, warnings = normalize_and_validate(original)
-    try:
-        html = html_path.read_text(encoding="utf-8")
-    except OSError as exc:
-        raise StateError(f"cannot read {html_path}: {exc}") from exc
-    layout = re.sub(
-        rf"{re.escape(SUMMARY_START)}.*?{re.escape(SUMMARY_END)}|"
-        rf"{re.escape(SNAPSHOT_START)}.*?{re.escape(SNAPSHOT_END)}",
-        "", html, flags=re.DOTALL,
-    )
-    if hashlib.sha256(layout.encode("utf-8")).hexdigest() in LEGACY_LAYOUTS and TEMPLATE.is_file():
-        html = TEMPLATE.read_text(encoding="utf-8")
-    next_html = embed_snapshot(html, normalized)
+    next_html = render_panel(html_path, normalized)
 
     # Both prospective contents are built before either replace. Validation
     # failure therefore leaves the previous pair untouched.
@@ -943,6 +985,7 @@ def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str],
 
 
 def self_test() -> int:
+    from stage_activity import project as project_activity
     from tempfile import TemporaryDirectory
 
     def base_state() -> dict[str, Any]:
@@ -968,6 +1011,12 @@ def self_test() -> int:
             ],
         }
 
+    def exercise_handoff(work, event):
+        # Test the event reducer and rendering independently of the legacy migration gate.
+        prefix, values = load_state(work / STATE_FILE)
+        apply_progress(values, event)
+        return publish_view(work, prefix, values)
+
     html_template = (
         "<html><script>\n"
         + SNAPSHOT_START
@@ -983,7 +1032,7 @@ def self_test() -> int:
         state_path = run / STATE_FILE
         html_path = run / HTML_FILE
         state_path.write_text(
-            f"{ASSIGNMENT} = " + json.dumps(base_state(), ensure_ascii=False) + ";\n",
+            f"{ASSIGNMENT} = " + json.dumps(dict(base_state(), planProtocol=1, projectId="self"), ensure_ascii=False) + ";\n",
             encoding="utf-8",
         )
         html_path.write_text(html_template, encoding="utf-8")
@@ -1020,17 +1069,17 @@ def self_test() -> int:
             plan = {"runId": blank["runId"], "expectedRevision": 0, "tasks": [
                 {"id": "staff", "title": "Employee workspace", "status": "ACTIVE"},
                 {"id": "admin", "title": "Admin workspace", "status": "PENDING"}]}
-            sync(work, plan)
+            exercise_handoff(work, plan)
             handoff = {"runId": blank["runId"], "expectedRevision": 1, "tasks": [
                 {"id": "staff", "status": "VERIFIED"}, {"id": "admin", "status": "ACTIVE"}],
                 "lastVerifiedCheckpoint": "Verified the employee view", "nextAction": "Check the admin view"}
-            _, transitioned = sync(work, handoff)
+            _, transitioned = exercise_handoff(work, handoff)
             offline = render_summary(transitioned)
             checks.extend([
                 ("task handoff advances progress", 'class="progress-num">50%<' in offline
                  and 'href="#task-admin">Admin workspace</a>' in offline and "Verified the employee view" in offline),
                 ("task completion does not pass stages", transitioned["stages"] == []),
-                ("retries do not duplicate tasks or progress", sync(work, handoff)[1]["progressRevision"] == 2
+                ("retries do not duplicate tasks or progress", exercise_handoff(work, handoff)[1]["progressRevision"] == 2
                  and len(load_state(state_file)[1]["tasks"]) == 2),
             ])
             for name, patch in [
@@ -1041,7 +1090,7 @@ def self_test() -> int:
             ]:
                 before = (state_file.read_bytes(), panel.read_bytes())
                 try:
-                    sync(work, patch)
+                    exercise_handoff(work, patch)
                 except StateError:
                     checks.append((name, before == (state_file.read_bytes(), panel.read_bytes())))
                 else:
@@ -1141,20 +1190,20 @@ def self_test() -> int:
             panel.write_text(template, encoding="utf-8")
             first = {"runId": done["runId"], "expectedRevision": 0, "securityChecks": [
                 passed_check, {**blocked_check, "status": "NOT_RUN", "requiredForRelease": False}]}
-            _, optional = sync(work, first)
+            _, optional = exercise_handoff(work, first)
             checks.append(("optional coverage gap keeps the verified scope",
                            optional["deliveryStatus"] == "COMPLETE" and optional["security"]["blocked"] == 1))
             second = {"runId": done["runId"], "expectedRevision": 1, "securityChecks": [
                 {**failed_check, "status": "FINDINGS"}, {**pending_check, "status": "REVIEW_NEEDED",
                  "summary": "Awaiting confirmation."}]}
-            _, reopened = sync(work, second)
+            _, reopened = exercise_handoff(work, second)
             checks.append(("required findings reopen delivery and preserve unrelated checks",
                            reopened["deliveryStatus"] == reopened["verification"] == "PARTIALLY_VERIFIED"
                            and reopened["security"]["required"] == 4 and reopened["security"]["blocked"] == 2
                            and reopened["tasks"] == done["tasks"] and reopened["stages"] == done["stages"]
                            and "Unexpected &lt;field&gt;" in panel.read_text(encoding="utf-8")))
             checks.append(("replaying a security event is idempotent",
-                           sync(work, second)[1]["progressRevision"] == 2))
+                           exercise_handoff(work, second)[1]["progressRevision"] == 2))
             for name, change in [
                 ("stale result", first),
                 ("duplicate IDs", {"securityChecks": [passed_check, passed_check]}),
@@ -1168,12 +1217,12 @@ def self_test() -> int:
             ]:
                 before = state_file.read_bytes(), panel.read_bytes()
                 try:
-                    sync(work, {"runId": done["runId"], "expectedRevision": 2, **change})
+                    exercise_handoff(work, {"runId": done["runId"], "expectedRevision": 2, **change})
                 except StateError:
                     checks.append(("rejected " + name, before == (state_file.read_bytes(), panel.read_bytes())))
                 else:
                     checks.append(("rejected " + name, False))
-            _, rechecked = sync(work, {"runId": done["runId"], "expectedRevision": 2,
+            _, rechecked = exercise_handoff(work, {"runId": done["runId"], "expectedRevision": 2,
                                        "securityChecks": [{**passed_check, "id": "S-02", "title": "Response"},
                                                           {**passed_check, "id": "S-03", "title": "Session"}]})
             checks.append(("fresh results replace old findings without approving delivery",
