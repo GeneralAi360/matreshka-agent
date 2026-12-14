@@ -400,6 +400,43 @@ class ProjectPlans(unittest.TestCase):
         sync.sync(root)
         send(root, gate("longevity", "B", months=6))
 
+    def test_mixed_restore_keeps_sources_and_hides_both_projects(self):
+        root = self.root
+        propose(root, self.plan)
+        approve(root)
+        other = root / "neighbor"
+        initialize(other, "foreign-project")
+        propose(other, self.plan)
+        approve(other)
+        for name in (sync.STATE_FILE, pp.LEDGER):
+            with self.subTest(source=name):
+                source = root / name
+                good = source.read_bytes()
+                source.write_bytes((other / name).read_bytes())
+                pair = [root / sync.STATE_FILE, root / pp.LEDGER]
+                before = [p.read_bytes() for p in pair]
+                for payload in (event(root, outcome()), None, None):
+                    with self.assertRaisesRegex(ValueError, "projectId.*runId"):
+                        sync.sync(root, payload)
+                    self.assertEqual(before, [p.read_bytes() for p in pair])
+                    html = (root / sync.HTML_FILE).read_text(encoding="utf8")
+                    for value in ("foreign-project", "Экспорт заказов", "Каталог", "orders.csv"):
+                        self.assertNotIn(value, html)
+                    self.assertIn("Сверьте", html)
+                    self.assertIn('"recoveryConflict":true', html)
+                    with self.assertRaises(ValueError):
+                        check(root, self.plan)
+                source.write_bytes(good)
+                with self.assertRaises(ValueError):
+                    check(root, self.plan)
+                sync.sync(root)
+                check(root, self.plan)
+                self.assertEqual((root / pp.LEDGER).read_bytes(), good if name == pp.LEDGER else before[1])
+                html = (root / sync.HTML_FILE).read_text(encoding="utf8")
+                self.assertIn("Каталог", html)
+                self.assertNotIn("foreign-project", html)
+                self.assertNotIn('"recoveryConflict":true', html)
+
     def test_missing_ledger_hides_stale_confirmation_until_restored(self):
         self.close()
         root = self.root
@@ -610,6 +647,119 @@ class ProjectPlans(unittest.TestCase):
             with self.assertRaises(ValueError): check(root, self.plan)
             send(root, stages=[dict(id=sid, status="PASS")])
             with self.assertRaises(ValueError): check(root, self.plan)
+
+    def report_tests(self, **tests):
+        state = dict(current(self.root), tests=tests)
+        (self.root / sync.STATE_FILE).write_text(sync.render_state("", state), encoding="utf8")
+        return sync.sync(self.root)[1]
+
+    def test_required_test_before_between_and_after_reviews(self):
+        for moment in ("before", "between", "after"):
+            with self.subTest(moment=moment):
+                self.new_run(moment)
+                self.close()
+                root = self.root
+                self.report_tests(status="PASS", passed=1, failed=0)
+                if moment != "before":
+                    send(root, self.comparison())
+                if moment == "after":
+                    send(root, gate("longevity", "B", months=6))
+                    send(root, stages=[dict(id="finish", status="COMPLETE")])
+                    state = dict(current(root), deliveryStatus="COMPLETE")
+                    (root / sync.STATE_FILE).write_text(sync.render_state("", state), encoding="utf8")
+                    sync.sync(root)
+                state = self.report_tests(status="FAIL", passed=0, failed=1)
+                self.assertEqual(state["deliveryStatus"], "PARTIALLY_VERIFIED")
+                self.assertEqual(state["projectPlan"]["status"], "REWORK")
+                self.assertNotIn("verifiedRevision", state)
+                self.assertNotIn("project", state["projectPlan"]["results"])
+                self.assertFalse({"technical", "g4", "finish"} & {s["id"] for s in state["stages"]})
+                self.assertIsNone(state["projectPlan"]["comparison"])
+                self.assertIsNone(state["projectPlan"]["longevity"])
+                before = (root / pp.LEDGER).read_bytes()
+                sync.sync(root)
+                self.assertEqual((root / pp.LEDGER).read_bytes(), before)
+                self.reject(event(root, self.comparison()))
+                self.reject(event(root, outcome("project")))
+                self.reject(event(root, gate("longevity", "B2", months=6)))
+                self.reject(event(root, stages=[dict(id="finish", status="COMPLETE")]))
+                self.report_tests(status="PASS", passed=1, failed=0, candidateRevision="a"*40)
+                self.reject(event(root, dict(self.comparison(), agent="A2")))
+                send(root, outcome("project"))
+                send(root, stages=[dict(id=k, status="PASS") for k in ("technical", "g4")])
+                self.verify("a"*40)
+                send(root, dict(self.comparison(), agent="A2"))
+                send(root, gate("longevity", "B2", months=6))
+                send(root, stages=[dict(id="finish", status="COMPLETE")])
+                history = pp.read(root)["rechecks"]
+                self.assertTrue(any(r.get("tests", {}).get("status") == "FAIL" for r in history))
+                if moment == "after":
+                    self.assertTrue(any((r.get("longevity") or {}).get("agent") == "B" for r in history))
+
+    def test_late_failure_on_publication_and_recheck_hold(self):
+        self.close()
+        root = self.root
+        state = dict(current(root), tests=dict(status="FAIL", failed=1))
+        (root / sync.STATE_FILE).write_text(sync.render_state("", state), encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "required tests changed"):
+            send(root, self.comparison())
+        self.assertNotIn("verifiedRevision", current(root))
+        for tests in (dict(status="PENDING"), dict(status="FAIL", failed=1, requiredForRelease=False)):
+            self.report_tests(**tests)
+            self.reject(event(root, outcome("project")))
+            self.reject(event(root, self.comparison()))
+
+    def test_required_failure_survives_missing_file_and_new_plan(self):
+        self.close()
+        root = self.root
+        self.report_tests(status="PASS", passed=1, failed=0, requiredForRelease=True)
+        send(root, self.comparison())
+        send(root, gate("longevity", "B", months=6))
+        path = root / "evidence/orders.csv"
+        original = path.read_bytes()
+        path.write_text("partial", encoding="utf8")
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                self.report_tests(status="FAIL", failed=1)
+            self.assertEqual(current(root)["tests"]["status"], "FAIL")
+        path.write_bytes(original)
+        state = sync.sync(root)[1]
+        self.assertEqual(state["projectPlan"]["status"], "REWORK")
+        self.assertNotIn("verifiedRevision", state)
+        self.assertIsNone(state["projectPlan"]["comparison"])
+        propose(root, dict(self.plan, version=2, changes="Revised acceptance"))
+        approve(root, "approval-v2")
+        for target in ("P1-1", "S1"):
+            send(root, outcome(target))
+        self.reject(event(root, outcome("project")))
+        self.reject(event(root, self.comparison()))
+        self.report_tests(status="PASS", passed=1, failed=0, candidateRevision="a"*40)
+        self.deliver()
+        send(root, dict(self.comparison(), agent="A-new"))
+
+    def test_mandatory_tests_cannot_be_demoted(self):
+        self.close()
+        self.report_tests(status="PASS", passed=1, requiredForRelease=True)
+        send(self.root, self.comparison())
+        for report in (dict(status="FAIL", failed=1, requiredForRelease=False),
+                       dict(status="COMPLETE", passed=1), dict(status="PENDING"), {}):
+            state = self.report_tests(**report)
+            self.assertEqual(state["projectPlan"]["status"], "REWORK")
+            self.assertTrue(pp.read(self.root)["testRecheck"])
+            self.reject(event(self.root, outcome("project")))
+
+    def test_optional_tests_and_contradictory_counts(self):
+        self.close()
+        self.report_tests(status="FAIL", passed=0, failed=1, requiredForRelease=False)
+        send(self.root, self.comparison())
+        for i, report in enumerate([dict(status="PASS", passed=1, failed=1), dict(status="FAIL"),
+                                    dict(status="PASS", passed=1, candidateRevision="b"*40),
+                                    dict(status="PASS", passed=1, planHash="c"*64)]):
+            self.new_run("bad-test-" + str(i))
+            self.close()
+            state = self.report_tests(**report)
+            self.assertEqual(state["verification"], "PARTIALLY_VERIFIED")
+            self.reject(event(self.root, self.comparison()))
 
     def test_post_delivery_failure(self):
         self.close()

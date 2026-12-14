@@ -60,7 +60,7 @@ python3 -B <plugin-root>/scripts/sync_run_state.py \
 
 Run after meaningful updates and before handoff or recovery.
 
-Validate `dashboard-state.js` and stage invariants. Infer only provable timestamps. Persist private `plan-ledger.json` and version archives `plan-vN.json`. Atomically replace each normalized state and embedded HTML snapshot. Reject invalid events without changing either file.
+Validate `dashboard-state.js` and stage invariants. Infer only provable timestamps. Persist private `plan-ledger.json` and version archives `plan-vN.json`. Atomically replace each normalized state and embedded HTML snapshot. Reject invalid events. Reconcile independent test failures or identity conflicts even on refused updates.
 
 Missing or changed evidence, reports or archives block refresh with a nonzero exit and a blocked view. Preserve the ledger. Restore originals, sync, then check dispatch. Unversioned snapshots are read-only. Migrate to a new run and obtain approval.
 
@@ -258,7 +258,7 @@ Budget changes require an explicit reviewed config change. Do not solve a budget
 
 ## Test metrics
 
-Show latest authoritative applicable gate counts, not cumulative RED/GREEN/retry sums. Re-running a suite must not inflate counts.
+Show latest authoritative applicable gate counts, not cumulative RED/GREEN/retry sums. Re-running a suite must not inflate counts. A failed required suite withdraws readiness. Conflicting project or run IDs block work without replacing either source. Follow [recovery and retest rules](../../orchestrating-subagent-work/references/approved-project-plan.md).
 
 ## Visual/layout requirements
 

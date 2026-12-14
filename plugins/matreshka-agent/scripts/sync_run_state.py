@@ -58,6 +58,7 @@ TEMPLATE = (Path(__file__).resolve().parent.parent / "skills" / "building-end-to
             / "assets" / "dashboard-template.html")
 # Fingerprints of the unmodified legacy templates outside the two generated blocks.
 LEGACY_LAYOUTS = {
+    "314894a89783f8ca8aaff44ff5e86ce8fb8cc6e61ef92f9438885728f8babc2b",
     "ac60bfd2780a1a32f16ed61140b8d67c5d05a47906abfbe587c1ab2dc4514ba8",
     "53ad12d921ac79fdf1090a5bc36a2377e7d9872f48d84282c9d486771175a64f",
     "ad36bb6ee299145e0f7e8d8a62e288270b1d7de913a88a4779484687f442b508",
@@ -401,6 +402,10 @@ def normalize_and_validate(state: dict[str, Any]) -> tuple[dict[str, Any], list[
                                          or data.get("verification") in ("COMPLETE", "PASS", "VERIFIED", "APPROVED")):
             raise StateError("delivery and verification require all mandatory security checks to pass")
 
+    if project_plan.tests_blocked(data) and (data.get("deliveryStatus") == "COMPLETE"
+                                            or data.get("verification") in project_plan.SUCCESS):
+        raise StateError("delivery and verification require passing tests")
+
     waiting = data.get("waitingForUser")
     if waiting is not None and (not isinstance(waiting, dict) or not isinstance(waiting.get("question"), str)
                                 or not waiting["question"].strip()):
@@ -546,6 +551,8 @@ def render_summary(state: dict[str, Any]) -> str:
     """Render an offline, script-independent dashboard using the same UI catalog."""
     from urllib.parse import quote
     source = TEMPLATE.read_text(encoding="utf-8")
+    if state.get("recoveryConflict"):
+        return source.split('<template id="recovery-conflict">', 1)[1].split("</template>", 1)[0]
     marker = '<script type="application/json" id="dashboard-en">'
     catalog = json.loads(source.split(marker, 1)[1].split("</script>", 1)[0])
 
@@ -953,11 +960,25 @@ def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str],
         plan = project_plan.prepare(run_dir, original, event)
         if plan:
             project_plan.check_sources(run_dir, plan)
+    except project_plan.IdentityConflict as exc:
+        # Do not publish either project's state. Only a full sync of a matching
+        # pair may lift the hold, even if a dispatch is attempted first.
+        atomic_write(run_dir / project_plan.RECONCILE, project_plan.HOLD)
+        neutral = {"recoveryConflict": True, "deliveryStatus": "BLOCKED"}
+        atomic_write(html_path, embed_snapshot(TEMPLATE.read_text(encoding="utf-8"), neutral))
+        raise StateError(str(exc)) from exc
     except project_plan.MissingSource as exc:
         if event is None:
             snapshot = plan["recovery"] if plan else original
+            if plan and project_plan.tests_blocked(original, plan):
+                snapshot = dict(snapshot, tests=original.get("tests", {}))
             publish_view(run_dir, prefix, project_plan.blocked_snapshot(snapshot, str(exc)))
         raise StateError(f"missing or changed {exc}; restore original file and sync") from exc
+    if (event is not None and plan and plan["approval"] and project_plan.tests_blocked(original, plan)
+            and original.get("tests") != plan["recovery"].get("tests")):
+        # Commit the late report even if the next event itself will be refused.
+        sync_locked(run_dir, None)
+        raise StateError("required tests changed; reread the synchronized run")
     prior = original.get("progressRevision", 0)
     if event is not None:
         if original.get("waitingForUser") and any(
@@ -981,6 +1002,9 @@ def sync_locked(run_dir: Path, event: dict[str, Any] | None) -> tuple[list[str],
     project_plan.persist(run_dir, normalized, updated, plan, atomic_write)
     atomic_write(state_path, render_state(prefix, normalized))
     atomic_write(html_path, next_html)
+    marker = run_dir / project_plan.RECONCILE
+    if not marker.exists() or (plan and event is None and project_plan.recovery_pending(run_dir)):
+        atomic_write(marker, project_plan.CLEAR)
     return warnings, normalized
 
 

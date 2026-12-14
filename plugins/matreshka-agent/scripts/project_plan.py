@@ -9,6 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 LEDGER = "plan-ledger.json"
+RECONCILE = "dashboard-recovery.js"
+CLEAR = "window.MATRESHKA_RECOVERY_CONFLICT=false;\n"
+HOLD = "window.MATRESHKA_RECOVERY_CONFLICT=true;\n"
 SUCCESS = {"PASS", "APPROVED", "COMPLETE", "VERIFIED"}
 DELIVERY = ("implementation", "review", "technical", "g4")
 POST = {"comparison", "longevity"}
@@ -137,6 +140,10 @@ def unpack_record(raw):
     return data
 
 
+class IdentityConflict(ValueError):
+    """Neither side of a mixed restore can be assumed to be the right one."""
+
+
 class MissingSource(ValueError):
     """A restorable file problem, distinct from an invalid proposed update."""
 
@@ -241,9 +248,15 @@ def project(record):
             ("plan", "hash", "results", "comparison", "longevity", "revision", "status")}
 
 
+def recovery_pending(root):
+    marker = root / RECONCILE
+    return marker.is_symlink() or (marker.exists() and marker.read_bytes() != CLEAR.encode())
+
+
 def assert_identity(record, state):
-    require(record["runId"] == state.get("runId") and record["projectId"] == state.get("projectId"),
-            "different project or run")
+    if (record["projectId"], record["runId"]) != (state.get("projectId"), state.get("runId")):
+        raise IdentityConflict("compare projectId and runId in dashboard-state.js and plan-ledger.json "
+                               "with the project checkpoint; restore a matching backup and sync")
 
 
 def reference(record, ref):
@@ -257,6 +270,7 @@ def check_dispatch(root, state, request):
     record = read(root)
     require(record, "missing private ledger")
     assert_identity(record, state)
+    require(not recovery_pending(root), "sync the reconciled project before dispatch")
     check_sources(root, record)
     reference(record, request["planRef"])
     require(request["runId"] == record["runId"] and record["hash"] == digest(request["plan"]),
@@ -297,7 +311,8 @@ def propose(old, state, change, now):
             "status": "WAITING", "results": {}, "comparison": None, "longevity": None,
             "revision": None, "previous": old["hash"] if old else None,
             "decisions": list(old["decisions"]) if old else [], "rechecks": [],
-            "agents": list(old["agents"]) if old else []}
+            "agents": list(old["agents"]) if old else [],
+            **({"testRecheck": True} if old and old.get("testRecheck") else {})}
 
 
 def ready(state):
@@ -413,7 +428,53 @@ def check_requirements(record, state, sha):
             "inconsistent requirement counts")
 
 
+def required_tests(tests):
+    pending = tests.get("status", "PENDING") in ("PENDING", "NOT_APPLICABLE") and not any(
+        tests.get(k) for k in ("passed", "failed", "skipped"))
+    return tests.get("requiredForRelease", not pending)
+
+
+def tests_blocked(state, record=None):
+    """An empty legacy counter is not a run. A failed required suite needs an actual rerun."""
+    tests = state.get("tests", {})
+    require(isinstance(tests, dict) and type(tests.get("requiredForRelease", True)) is bool,
+            "invalid test report")
+    require(all(type(tests.get(k, 0)) is int and 0 <= tests.get(k, 0) < 2**53
+                for k in ("passed", "failed", "skipped")), "invalid test counts")
+    status = tests.get("status", "PENDING")
+    if not required_tests(tests):
+        return bool(record and (record.get("testRecheck") or record.get("testsRequired")
+                    or required_tests(record.get("recovery", {}).get("tests", {}))))
+    board = state.get("projectPlan") or {}
+    sha = state.get("verifiedRevision")
+    return (status != "PASS" or bool(tests.get("failed")) or not tests.get("passed")
+            or tests.get("planHash", board.get("hash")) != board.get("hash")
+            or bool(sha and tests.get("candidateRevision", sha) != sha))
+
+
+def bind_tests(record, state):
+    """Bind first observations only. Do not re-stamp a prior pass after a revision change."""
+    tests = state.get("tests", {})
+    previous = record.get("recovery", {}).get("tests", {})
+    blocked = tests_blocked(state, record)
+    if blocked or required_tests(tests):
+        record["testsRequired"] = True
+    if required_tests(tests):
+        tests.setdefault("planHash", record["hash"])
+        sha = state.get("verifiedRevision")
+        if sha:
+            tests.setdefault("candidateRevision", sha)
+    if previous != tests and previous:
+        record["rechecks"].append({"tests": previous})
+    if blocked:
+        record["testRecheck"] = True
+    else:
+        record.pop("testRecheck", None)
+    return blocked
+
+
 def check_stages(state):
+    require(not tests_blocked(state), "mandatory tests require a passing recheck")
     sha = state.get("verifiedRevision")
     require(sha and all(r.get("candidateRevision") == sha for r in state["stages"] if r["id"] in DELIVERY)
             and all(r.get("candidateRevision") == sha for r in state.get("tasks", [])), "stale task or gate revision")
@@ -483,15 +544,18 @@ def prepare(root, original, event):
         if "projectPlan" in original:
             raise MissingSource(LEDGER)
         return None
-    if original.get("projectPlan") and (data["projectId"], data["runId"]) != (original.get("projectId"), original.get("runId")):
-        raise MissingSource(LEDGER)
     assert_identity(data, original)
+    require(not event or not recovery_pending(root), "sync the reconciled project before work")
     if original.get("recoveryIssue"):
         require(not event, "restore original files, then sync before work")
         if original.get("progressRevision") != data["progressRevision"] or original["projectPlan"]["hash"] != data["hash"]:
             raise MissingSource(LEDGER)
+        # Repairing a file must never roll back a later required test failure.
+        failure = copy.deepcopy(original.get("tests", {})) if tests_blocked(original, data) else None
         original.clear()
         original.update(copy.deepcopy(data["recovery"]))
+        if failure is not None:
+            original["tests"] = failure
     if data["progressRevision"] == original.get("progressRevision", 0) + 1:
         original.clear()
         original.update(copy.deepcopy(data["recovery"]))
@@ -535,8 +599,16 @@ def transition(root, state, event, old, retry=False):
         if event:
             reference(data, event.get("planRef"))
     stamp_checks(state, event)
+    test_regression = False
     if data and data["approval"] and op != "propose":
         bind_checks(data, state, event)
+        test_regression = bind_tests(data, state)
+        if test_regression:
+            require(op not in POST and not (op == "result" and action.get("target") == "project"
+                    and action.get("status") == "VERIFIED")
+                    and not any(s["id"] in ("technical", "g4", "finish")
+                    and s["status"] in SUCCESS | {"ACTIVE", "IN_PROGRESS"} for s in event.get("stages", [])),
+                    "rerun mandatory tests before acceptance")
     if op == "propose":
         require(not start and not event.get("tasks") and all(statuses.get(k) in SUCCESS for k in ("g1", "spec", "g2")),
                 "complete specification and G2 before proposing a plan")
@@ -602,7 +674,9 @@ def transition(root, state, event, old, retry=False):
     if data["approval"] and not ready(state):
         require(not start and op is None, "reconcile upstream gates before execution")
         data["status"] = "STALE"
-    if data["status"] == "STALE" or (security_regression and data["status"] in ("MATCHED", "AUDITED", "AUDIT_BLOCKED")):
+    withdraw_tests = test_regression and data["status"] not in ("CANCELLED", "WAITING")
+    if (data["status"] == "STALE" or withdraw_tests
+            or (security_regression and data["status"] in ("MATCHED", "AUDITED", "AUDIT_BLOCKED"))):
         if data["comparison"]:
             data["rechecks"].append({"comparison": data["comparison"], "longevity": data["longevity"]})
             data.update(comparison=None, longevity=None, revision=None)
@@ -612,7 +686,13 @@ def transition(root, state, event, old, retry=False):
         state.pop("verifiedRevision", None)
         state["stages"] = [s for s in state["stages"] if s["id"] not in ("technical", "g4", "finish")]
         statuses = {s["id"]: s["status"] for s in state["stages"]}
-        state.update(nextAction="Повторно проверить условия приёмки", nextActionEn="Recheck acceptance conditions")
+        if withdraw_tests:
+            if "project" in data["results"]:
+                data["rechecks"].append({"target": "project", **data["results"].pop("project")})
+            state.update(nextAction="Проверьте сбой обязательных тестов. Повторите тесты и приёмку текущей версии.",
+                         nextActionEn="Review the required test failure. Rerun tests and acceptance on this revision.")
+        else:
+            state.update(nextAction="Повторно проверить условия приёмки", nextActionEn="Recheck acceptance conditions")
     _, tasks = check_plan(data["plan"])
     if data["approval"]:
         owned = [row.get("id") for row in state.get("tasks", [])]

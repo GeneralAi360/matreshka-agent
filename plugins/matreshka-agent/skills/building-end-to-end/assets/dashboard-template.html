@@ -197,6 +197,9 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 16px 0 }
 .project-plan .plan-separator{border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
 .project-plan a{color:var(--action)}
 @media(max-width:600px){.project-plan .plan-fields{grid-template-columns:1fr}.project-plan .plan-step{padding-inline:14px}.project-plan .pill{white-space:normal}}
+.wrap:has(#app [role="alert"]) .navtabs{visibility:hidden}
+#app [role="alert"]{max-width:760px;margin:24px auto;line-height:1.55;overflow-wrap:anywhere}
+#app [role="alert"] h1{margin:14px 0;font-size:clamp(22px,4vw,32px);line-height:1.2}
 .project-plan summary:focus-visible,.project-plan .proof-link:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .project-plan .evidence:target{padding:10px 14px;border:1px solid var(--action);border-radius:12px}
 </style>
@@ -210,6 +213,23 @@ hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 16px 0 }
 window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
 /*MATRESHKA_SNAPSHOT_END*/
 </script>
+<template id="recovery-conflict">
+<section class="card" role="alert">
+ <span class="pill status-warn"><span class="ru-copy" lang="ru">Работа заблокирована</span><span class="en-copy" lang="en">Work blocked</span></span>
+ <div class="ru-copy" lang="ru">
+  <h1>Файлы из разных проектов или запусков</h1>
+  <p>Данные скрыты. Снимок и журнал не совпадают. Оба файла сохранены.</p>
+  <p>Сверьте <b>projectId</b> и <b>runId</b> в <code>dashboard-state.js</code> и <code>plan-ledger.json</code> с контрольной точкой проекта.</p>
+  <p>Верните согласованную копию этого запуска. Повторите синхронизацию и нажмите «Обновить».</p>
+ </div>
+ <div class="en-copy" lang="en">
+  <h1>Files belong to different projects or runs</h1>
+  <p>Data is hidden. The snapshot and ledger disagree. Both files are preserved.</p>
+  <p>Check <b>projectId</b> and <b>runId</b> in <code>dashboard-state.js</code> and <code>plan-ledger.json</code> against the project checkpoint.</p>
+  <p>Restore a consistent backup of this run. Sync again and select Refresh.</p>
+ </div>
+</section>
+</template>
 <script type="application/json" id="dashboard-en">{
  "Backend-разработчик": "Backend developer",
  "E2E-специалист": "End-to-end test specialist",
@@ -764,6 +784,11 @@ function activityPanels(s){
 }
 
 function render(s){
+ if(s.recoveryConflict){
+  document.title=t("Прогресс проекта")+" · Matreshka";
+  document.getElementById("app").replaceChildren(document.getElementById("recovery-conflict").content.cloneNode(true));
+  return;
+ }
  const r=s.requirements||{},sec=s.security||{},auth=s.authority||{},tests=s.tests||{},usage=s.usage||{},timing=s.timing||{},browser=s.browser||{},intel=s.intelligence||{},design=s.design||{},contextOpt=s.contextOptimizer||{},deliveryStatus=s.deliveryStatus||"PENDING",runRigor=s.runRigor||"PENDING",g2EvidenceClass=s.g2EvidenceClass||"PENDING",rigorDegradations=s.rigorDegradations||[];
  const tasks=s.tasks||[];
  const coverage=r.total?Math.round((r.verified||0)/r.total*100):0,elapsed=totalElapsed(s);
@@ -861,8 +886,11 @@ function selectLanguage(value,persist){
 }
 function applyLive(state){
  if(!state||!Array.isArray(state.stages))return false;
- if(lastGood && (state.runId!==lastGood.runId || state.projectId!==lastGood.projectId ||
-    (state.progressRevision??0)<(lastGood.progressRevision??0)))return false;
+ if(lastGood && (state.runId!==lastGood.runId || state.projectId!==lastGood.projectId)){
+  safeRender({recoveryConflict:true,deliveryStatus:"BLOCKED"},"SNAPSHOT");
+  return false;
+ }
+ if(lastGood && (state.progressRevision??0)<(lastGood.progressRevision??0))return false;
  if(lastGood?.projectPlan && (!state.projectPlan || state.projectPlan.plan.version<lastGood.projectPlan.plan.version ||
     (state.projectPlan.plan.version===lastGood.projectPlan.plan.version && state.projectPlan.hash!==lastGood.projectPlan.hash)))return false;
  const payload=JSON.stringify(state);
@@ -872,14 +900,20 @@ function applyLive(state){
  return true;
 }
 function poll(manual=false){
+ if(lastGood?.recoveryConflict){
+  if(manual)location.reload();
+  return;
+ }
  if(reading)return;
  clearTimeout(timer);
  if(document.hidden&&!manual){timer=setTimeout(poll,10000);return}
  reading=true;
  button.disabled=true;
  if(manual)displayNotice("Обновляем…");
- const script=document.createElement("script"), before=previousPayload;
+ const script=document.createElement("script"), guard=document.createElement("script"), before=previousPayload;
  window.MATRESHKA_RUN_STATE=undefined;
+ window.MATRESHKA_RECOVERY_CONFLICT=undefined;
+ guard.src="dashboard-recovery.js?t="+Date.now();
  script.src="dashboard-state.js?t="+Date.now();
  let settled=false;
  const timeout=setTimeout(()=>finish(false),8000);
@@ -888,6 +922,7 @@ function poll(manual=false){
   settled=true;
   clearTimeout(timeout);
   script.remove();
+  guard.remove();
   reading=false;
   button.disabled=false;
   if(loaded&&applyLive(window.MATRESHKA_RUN_STATE)){
@@ -899,7 +934,15 @@ function poll(manual=false){
   timer=setTimeout(poll,10000);
  }
  script.onload=()=>finish(true);script.onerror=()=>finish(false);
- document.body.appendChild(script);
+ guard.onload=()=>{
+  if(settled)return;
+  if(window.MATRESHKA_RECOVERY_CONFLICT!==false){
+   safeRender({recoveryConflict:true,deliveryStatus:"BLOCKED"},"SNAPSHOT");
+   finish(false);
+  }else document.body.appendChild(script);
+ };
+ guard.onerror=()=>finish(false);
+ document.body.appendChild(guard);
 }
 button.hidden=false;
 button.addEventListener("click",()=>poll(true));
