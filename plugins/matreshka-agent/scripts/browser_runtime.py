@@ -398,6 +398,7 @@ class ObservationTraffic:
         self.completed = 0
         self.destination = self.version = None
         self.navigation_pending = False
+        self.navigation_done = asyncio.Event()
         self.changed = asyncio.Event()
         context.on("request", self.started)
         context.on("requestfinished", self.finished)
@@ -522,9 +523,17 @@ async def observe(page, reply, case, stats, traffic):
         stats["stage"] = "ACTION"
         traffic.destination = dest
         traffic.navigation_pending = True
-        await link.click(timeout=4000)
+        # click() may finish before an async handler even starts navigating.
+        # Arm first to catch synchronous commits and same-document transitions.
+        traffic.navigation_done.clear()
+        # The click timeout covers actionability. Both native and scripted
+        # commits use the same independent navigation budget below.
+        await link.click(timeout=4000, no_wait_after=True)
+        await asyncio.wait_for(traffic.navigation_done.wait(), timeout=7)
+        if stats["bad"]:
+            raise Stop("NETWORK")
         if page.url != dest:
-            return False
+            raise Stop("CONTROL")
     elif case == "form":
         await asyncio.wait_for(traffic.settle(stats), timeout=5)
         if await visible(marker):
@@ -552,6 +561,7 @@ async def guarded_observation(context, reply, case, guard, stats):
         # Keep the first failing stage even if later callbacks run during teardown.
         stats.setdefault("fault", stats.get("stage", "READY"))
         stats["bad"] = True
+        traffic.navigation_done.set()
         if guard:
             stats["lost"].set()
 
@@ -594,8 +604,14 @@ async def guarded_observation(context, reply, case, guard, stats):
     page.on("popup", lambda _: stop())
 
     def navigated(frame):
-        if frame == page.main_frame and traffic.destination and frame.url != traffic.destination:
+        if frame != page.main_frame or not traffic.destination:
+            return
+        if frame.url != traffic.destination:
             stop()
+            return
+        # A pushState transition also consumes the one permitted destination.
+        traffic.navigation_pending = False
+        traffic.navigation_done.set()
 
     page.on("framenavigated", navigated)
     # A separate response filter on this newly created page stops redirects

@@ -155,6 +155,7 @@ def dynamic_screen():
     scripts = {
         "ok": "",
         "hide": "el.hidden = true",
+        "link-hide": "setTimeout(() => el.hidden = true, 900)",
         "overflow": "document.body.style.width = '650px'",
         "move": "el.style.marginTop = '900px'",
         "history": "history.pushState({}, '', '/elsewhere')",
@@ -275,18 +276,27 @@ def dynamic_screen():
                 self.end_headers()
                 self.wfile.write(b"setTimeout(() => postMessage('done'), 1800)")
                 return
+            if self.path == "/detail" and mode == "slow-native":
+                # A normal document commit within the navigation budget but
+                # later than the actionability timeout of the click itself.
+                threading.Event().wait(4.85)
+            if self.path == "/detail" and mode == "link-redirect":
+                self.send_response(302)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                return
             if self.path in ("/pending", "/second"):
                 if mode == "302":
                     self.send_response(302)
                     self.send_header("Location", "/elsewhere")
                     self.end_headers()
                     return
-                if mode == "503" or self.path == "/second":
+                if mode in ("503", "link-503") or self.path == "/second":
                     threading.Event().wait(1.35)
-                self.send_response(503 if mode == "503" else 200)
+                self.send_response(503 if mode in ("503", "link-503") else 200)
                 self.send_header("Content-Length", "4")
                 self.end_headers()
-                if mode in ("hide", "ok", "move"):
+                if mode in ("hide", "ok", "move") or (mode.startswith("link-") and mode != "link-503"):
                     # Headers have arrived. The browser must still consume the body.
                     threading.Event().wait(1.35)
                 state["completed"] += 1
@@ -296,6 +306,22 @@ def dynamic_screen():
             page = '<meta name="viewport" content="width=device-width"><link rel="icon" href="data:,">'
             if not mobile and self.path == "/":
                 page += '<a data-testid="next" href="/detail">Open</a>'
+                if mode.startswith("link-"):
+                    action = {
+                        "link-spa": """history.pushState({}, "", a.href);
+                            document.body.innerHTML = '<h1 data-testid="detail">Item</h1>';""",
+                        "link-wrong": """history.pushState({}, "", "/elsewhere");
+                            location.assign(a.href);""",
+                        "link-stay": """document.body.innerHTML = '<h1 data-testid="detail">Item</h1>';""",
+                        "link-timer": "setTimeout(() => location.assign(a.href), 850)",
+                    }.get(mode, "location.assign(a.href)")
+                    page += ("""<script>const a = document.querySelector("a");
+                        a.onclick = async event => {
+                            event.preventDefault();
+                            const res = await fetch("/pending");
+                            if (!res.ok) return;
+                            await res.text();
+                        """ + action + "};</script>")
             else:
                 marker = "heading" if mobile else "detail"
                 page += (f'<h1 data-testid="{marker}">Item</h1>'
@@ -440,6 +466,31 @@ class Completion(unittest.TestCase):
                 self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
                 self.submit(root, new, latest)
                 self.assertEqual(pp.read(root)["results"]["P1-1"]["revision"], latest)
+
+    def test_delayed_link(self):
+        for mode, reason in (("link-503", "NETWORK"), ("link-wrong", "NETWORK"),
+                             ("link-redirect", "NETWORK"), ("link-stay", "TIMEOUT"),
+                             ("link-hide", "INTERFACE"), ("link-assign", "OBSERVED"),
+                             ("link-spa", "OBSERVED"), ("link-timer", "OBSERVED"),
+                             ("slow-native", "OBSERVED")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                root = Path(temp)
+                approved(root)
+                verdict, proof = self.verify_screen(root, url, state, "navigation", mode)
+                self.assertEqual(verdict["reason"], reason)
+                if mode == "link-hide":
+                    self.assertIn("/detail", state["visits"])
+                    self.assertEqual(state["completed"], 2)
+                if reason == "OBSERVED":
+                    self.assertEqual(state["visits"].count("/detail"), int(mode != "link-spa"))
+                    self.assertEqual(state["completed"], 1 if mode in ("link-spa", "slow-native") else 2)
+                    self.submit(root, proof)
+                    self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                else:
+                    with self.assertRaisesRegex(ValueError, "browser"):
+                        self.submit(root, proof)
+                    self.assertNotIn("P1-1", pp.read(root)["results"])
+                    self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
 
     def test_unstable_screen_and_destination(self):
         for case in ("mobile", "navigation"):
