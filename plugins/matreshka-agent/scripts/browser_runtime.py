@@ -122,13 +122,50 @@ class Guard:
             self.writer.close()
 
 
+async def painted(locator):
+    """Does this marker change the rendered viewport? Keep clipped PNGs in memory only."""
+    page = locator.page
+    box = await locator.bounding_box()
+    viewport = page.viewport_size
+    if not box or not viewport:
+        return False
+    x, y = max(0, box["x"]), max(0, box["y"])
+    w = min(viewport["width"], box["x"] + box["width"]) - x
+    h = min(viewport["height"], box["y"] + box["height"]) - y
+    if w < 1 or h < 1:
+        return False
+
+    async def frame():
+        return await page.screenshot(clip=dict(x=x, y=y, width=w, height=h), timeout=2000)
+
+    # Hit testing ignores overlays with pointer-events:none. Temporarily suppress
+    # only the marker's paint, without changing its layout, text, or inline style.
+    before = await frame()
+    mask = await locator.evaluate_handle("""el => {
+        const a = el.animate([{opacity:0}, {opacity:0}], {duration:1000, fill:'both'});
+        a.pause();
+        a.currentTime = 0;
+        return a;
+    }""")
+    try:
+        if not await mask.evaluate("a => getComputedStyle(a.effect.target).opacity === '0'"):
+            raise Stop("UNAVAILABLE")
+        hidden = await frame()
+    finally:
+        await mask.evaluate("a => a.cancel()")
+        await mask.dispose()
+    if before != await frame() or box != await locator.bounding_box():
+        raise Stop("UNAVAILABLE")
+    return before != hidden
+
+
 async def visible(locator, *, scroll=True):
     """Require an exposed, painted box. Playwright's 'visible' includes opacity:0."""
     if not await locator.is_visible():
         return False
     if scroll:
         await locator.scroll_into_view_if_needed(timeout=2000)
-    return await locator.evaluate("""el => {
+    exposed = await locator.evaluate("""el => {
         if (!el.checkVisibility({opacityProperty:true, visibilityProperty:true,
                                  checkOpacity:true, checkVisibilityCSS:true, contentVisibilityAuto:true}))
             return false;
@@ -147,6 +184,7 @@ async def visible(locator, *, scroll=True):
             }));
         });
     }""")
+    return exposed and await painted(locator)
 
 
 async def observe(page, reply, case, stats):

@@ -82,6 +82,10 @@ def local_site(events=None):
                 style = b'<style>output {display:block;position:absolute;top:1050px}</style>'
             if log["mode"] == "covered":
                 style = b'<div style="position:fixed;inset:0;z-index:50;background:white"></div>'
+            if log["mode"] in ("shield", "clear"):
+                color = b"white" if log["mode"] == "shield" else b"transparent"
+                style = (b'<div style="position:fixed;inset:0;z-index:50;pointer-events:none;background:'
+                         + color + b'"></div>')
             if self.path == "/dot.svg":
                 self.respond(b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', kind="image/svg+xml")
             elif self.path == "/detail":
@@ -159,13 +163,18 @@ class Browser(unittest.TestCase):
             root = Path(temp)
             approved(root)
             for mode, cases in (("transparent", CONTROLS), ("ancestor", ["mobile"]),
-                                ("covered", ["mobile"]), ("static", ["form"]), ("ok", CONTROLS)):
+                                ("covered", ["mobile"]), ("shield", CONTROLS), ("static", ["form"]),
+                                ("clear", CONTROLS), ("ok", CONTROLS)):
                 counters["mode"] = mode
                 for case in cases:
                     result = command(root, case, reply(url, case, mode + "-" + case))
                     print("visibility", mode, case, result, flush=True)
-                    self.assertEqual(result["status"], "PASS" if mode == "ok" else "FAIL")
-                    self.assertEqual(result["reason"], "OBSERVED" if mode == "ok" else "INTERFACE")
+                    success = mode in ("ok", "clear")
+                    self.assertEqual(result["status"], "PASS" if success else "FAIL")
+                    self.assertEqual(result["reason"], "OBSERVED" if success else "INTERFACE")
+                    if not success:
+                        with self.assertRaisesRegex(ValueError, "browser"):
+                            pp.require_visual(pp.read(root), SHA)
             self.assertEqual(counters["post"], 0)
 
     def test_failure_stage_and_cancellation(self):

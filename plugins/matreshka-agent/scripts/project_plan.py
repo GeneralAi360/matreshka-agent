@@ -346,9 +346,16 @@ def reopen_visual(record, state, phase, step):
             stage.pop("candidateRevision", None)
 
 
+def archive_observation(record, row):
+    """A stale projection is not a new attempt. Keep its original receipt once."""
+    if row and row.get("reason") != "STALE":
+        record["rechecks"].append({"browserObservation": copy.deepcopy(row)})
+
+
 def update_visual_revision(record, state, sha):
     if record.get("visualRevision") != sha:
         for row in record.get("visual", {}).values():
+            archive_observation(record, row)
             if row["required"]:
                 reopen_visual(record, state, row["phase"], row["step"])
                 for task in state["tasks"]:

@@ -138,6 +138,46 @@ class Choices(unittest.TestCase):
             pp.require_visual(pp.read(self.root), SHA)
 
 
+    def test_receipt_survives_revision_change_and_restore(self):
+        for path in ("progress", "other-case", "same-case"):
+            with self.subTest(path=path), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                approved(root)
+                self.assertEqual(command(root, "form")["reason"], "NO_ANSWER")
+                old = pp.read(root)["visual"]["T1-1.form"]
+                receipt = root / old["evidence"][0]["file"]
+                original = receipt.read_bytes()
+                next_sha = "b" * 40
+                if path == "progress":
+                    plans.send(root, tasks=[dict(id="T1-1", status="ACTIVE")], candidateRevision=next_sha)
+                else:
+                    case = "form" if path == "same-case" else "mobile"
+                    self.assertEqual(command(root, case, revision=next_sha)["reason"], "NO_ANSWER")
+                record = pp.read(root)
+                self.assertEqual([r["browserObservation"] for r in record["rechecks"]
+                                  if "browserObservation" in r], [old])
+                for missing in (True, False):
+                    if missing:
+                        receipt.unlink()
+                    else:
+                        receipt.write_bytes(b"{}")
+                    with self.assertRaises(ValueError):
+                        pp.check_sources(root, record)
+                    with self.assertRaises((ValueError, plans.sync.StateError)):
+                        plans.sync.sync(root)
+                    self.assertEqual(plans.current(root)["projectPlan"]["status"], "BLOCKED")
+                    with self.assertRaises(ValueError):
+                        plans.check(root, record["plan"])
+                    receipt.write_bytes(original)
+                    plans.sync.sync(root)
+                    self.assertEqual(plans.check(root, record["plan"]), record["hash"])
+                    with self.assertRaisesRegex(ValueError, "browser"):
+                        pp.require_visual(pp.read(root), next_sha)
+                self.assertEqual(command(root, "form", revision="c" * 40)["reason"], "NO_ANSWER")
+                history = [r.get("browserObservation") for r in pp.read(root)["rechecks"]]
+                self.assertEqual(history.count(old), 1)
+                self.assertFalse(any(r and r.get("reason") == "STALE" for r in history))
+
     def test_fresh_response_per_version(self):
         def choose(decision, **kw):
             args = SimpleNamespace(directory=self.root, task="T1-1", project="shop",

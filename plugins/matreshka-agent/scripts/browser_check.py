@@ -87,13 +87,12 @@ class Attempt:
                 pp.require(not any(record["results"].get(k, {}).get("status") in ("BLOCKED", "CANCELLED")
                                    for k in (phase, step, "project")), "phase blocked")
             if action == "begin":
-                if old:
-                    record["rechecks"].append({"browserObservation": old.copy()})
                 state["waitingForUser"] = dict(question=QUESTION,
                     questionEn="How should I connect: Proxys.io (which saved profile) or directly?",
                     browserAttempt=self.nonce)
                 required = old.get("required", False) or not a.optional
                 pp.update_visual_revision(record, state, a.revision)
+                pp.archive_observation(record, old)
                 if required:
                     pp.reopen_visual(record, state, phase, step)
                 rows[self.key] = dict(projectId=a.project, runId=a.run, planHash=a.plan,
