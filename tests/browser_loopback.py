@@ -148,6 +148,170 @@ def local_site(events=None):
             proxy.shutdown()
 
 
+@contextmanager
+def dynamic_screen():
+    """Local page with an immediate marker and a later, independently observed verdict."""
+    state = dict(case="mobile", mode="ok", visits=[], completed=0)
+    scripts = {
+        "ok": "",
+        "hide": "el.hidden = true",
+        "overflow": "document.body.style.width = '650px'",
+        "move": "el.style.marginTop = '900px'",
+        "history": "history.pushState({}, '', '/elsewhere')",
+        "redirect": "location.replace('/elsewhere')",
+        "timer": "setTimeout(() => el.hidden = true, 1150)",
+        "chain": "await (await fetch('/second')).text(); el.hidden = true",
+        "frame": """const start = performance.now();
+            requestAnimationFrame(function tick(t) {
+                if (t - start < 1500) requestAnimationFrame(tick); else el.hidden = true;
+            });""",
+        "task": "scheduler.postTask(() => el.hidden = true, {delay: 1200})",
+        "cancel": """const hide = () => el.hidden = true;
+            cancelAnimationFrame(requestAnimationFrame(hide));
+            const ctrl = new AbortController();
+            scheduler.postTask(hide, {delay: 2000, signal: ctrl.signal}).catch(() => {});
+            ctrl.abort();
+            clearInterval(setTimeout(hide, 4000));""",
+        "oscillate": "setInterval(() => el.hidden = !el.hidden, 70)",
+        "busy": "el.setAttribute('aria-busy', 'true')",
+        "restore": "el.hidden = true; setTimeout(() => el.hidden = false, 800)",
+        "offset": "el.style.transform = 'translateX(-900px)'",
+    }
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            state["visits"].append(self.path)
+            mode = state["mode"]
+            if self.path == "/elsewhere":
+                self.send_error(404)
+                return
+            if self.path in ("/pending", "/second"):
+                if mode == "302":
+                    self.send_response(302)
+                    self.send_header("Location", "/elsewhere")
+                    self.end_headers()
+                    return
+                if mode == "503" or self.path == "/second":
+                    threading.Event().wait(1.35)
+                self.send_response(503 if mode == "503" else 200)
+                self.send_header("Content-Length", "4")
+                self.end_headers()
+                if mode in ("hide", "ok", "move"):
+                    # Headers have arrived. The browser must still consume the body.
+                    threading.Event().wait(1.35)
+                state["completed"] += 1
+                self.wfile.write(b"done")
+                return
+            mobile = state["case"] == "mobile"
+            page = '<meta name="viewport" content="width=device-width"><link rel="icon" href="data:,">'
+            if not mobile and self.path == "/":
+                page += '<a data-testid="next" href="/detail">Open</a>'
+            else:
+                marker = "heading" if mobile else "detail"
+                page += (f'<h1 data-testid="{marker}">Item</h1>'
+                         '<script>const el = document.querySelector("h1");'
+                         '(async () => {const response = await fetch("/pending");'
+                         'await response.text(); if (!response.ok) el.hidden = true;'
+                         + scripts.get(mode, "") + '})();</script>')
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(page.encode())
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as site:
+        threading.Thread(target=site.serve_forever, daemon=True).start()
+        try:
+            yield "http://127.0.0.1:%s/" % site.server_port, state
+        finally:
+            site.shutdown()
+
+
+class Completion(unittest.TestCase):
+    def verify_screen(self, root, url, state, case, mode, rev=SHA):
+        state.update(case=case, mode=mode, visits=[], completed=0)
+        args = reply(url, case, "answer-" + str(plans.current(root)["progressRevision"]))
+        verdict = command(root, case, args, revision=rev)
+        row = pp.read(root)["visual"]["T1-1." + case]
+        receipt = row["evidence"][0]
+        self.assertEqual(json.loads((root / receipt["file"]).read_bytes())["revision"], rev)
+        if verdict["status"] == "PASS":
+            self.assertEqual(row["completedRequests"], verdict["requests"])
+        self.assertEqual((row["status"], row["reason"]), (verdict["status"], verdict["reason"]))
+        self.assertIn("/pending", state["visits"])
+        self.assertNotIn("/elsewhere", state["visits"])
+        print("completion", case, mode, verdict, state["visits"], flush=True)
+        return verdict, Path(receipt["file"]).name
+
+    def submit(self, root, name, rev=SHA):
+        plans.send(root, plans.outcome(text="Visible after load", file=name), candidateRevision=rev,
+                   tasks=[dict(id="T1-1", status="VERIFIED")], lastVerifiedCheckpoint="Visible after load")
+
+    def test_late_result_and_phase(self):
+        for case in ("mobile", "navigation"):
+            with tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                root = Path(temp)
+                approved(root)
+                for mode in ["503"] * 3 + ["hide"] * 2 + ["ok"]:
+                    with self.subTest(case=case, mode=mode):
+                        verdict, file = self.verify_screen(root, url, state, case, mode)
+                        self.assertEqual(verdict["reason"], {"503": "NETWORK", "hide": "INTERFACE",
+                                                             "ok": "OBSERVED"}[mode])
+                        self.assertEqual(state["completed"], 1)
+                        if mode == "ok":
+                            self.submit(root, file)
+                            self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                        else:
+                            with self.assertRaisesRegex(ValueError, "browser"):
+                                self.submit(root, file)
+                            self.assertNotIn("P1-1", pp.read(root)["results"])
+                            self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
+
+    def test_latest_receipt_only(self):
+        for case in ("mobile", "navigation"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                root = Path(temp)
+                approved(root)
+                first, old = self.verify_screen(root, url, state, case, "ok")
+                self.assertEqual(first["status"], "PASS")
+                latest = "b" * 40
+                result, new = self.verify_screen(root, url, state, case, "ok", latest)
+                self.assertEqual(result["status"], "PASS")
+                copy = root / "evidence" / "old-copy.json"
+                copy.write_bytes((root / "evidence" / old).read_bytes())
+                for obsolete in (old, copy.name):
+                    with self.assertRaisesRegex(ValueError, "browser"):
+                        self.submit(root, obsolete, latest)
+                record = pp.read(root)
+                row = record["visual"]["T1-1." + case]
+                del row["completedRequests"]
+                with self.assertRaisesRegex(ValueError, "browser"):
+                    pp.require_visual(record, latest, "P1-1")
+                self.assertNotIn("P1-1", pp.read(root)["results"])
+                self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
+                self.submit(root, new, latest)
+                self.assertEqual(pp.read(root)["results"]["P1-1"]["revision"], latest)
+
+    def test_unstable_screen_and_destination(self):
+        for case in ("mobile", "navigation"):
+            with tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                root = Path(temp)
+                approved(root)
+                modes = ["timer", "frame", "task", "history", "redirect", "302", "chain", "offset"]
+                modes += ["overflow", "move", "busy"] if case == "mobile" else ["oscillate"]
+                for mode in modes + ["restore", "cancel"]:
+                    with self.subTest(case=case, mode=mode):
+                        result, _ = self.verify_screen(root, url, state, case, mode)
+                        if mode in ("restore", "cancel"):
+                            self.assertEqual(result["reason"], "OBSERVED")
+                        else:
+                            self.assertNotEqual(result["status"], "PASS")
+                            with self.assertRaisesRegex(ValueError, "browser"):
+                                pp.require_visual(pp.read(root), SHA)
+
+
 class Browser(unittest.TestCase):
     def test_user_route(self):
         with tempfile.TemporaryDirectory() as temp, local_site() as (url, _, counters):

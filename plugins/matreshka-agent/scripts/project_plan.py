@@ -387,7 +387,7 @@ def update_visual_revision(record, state, sha):
         record["visualRevision"] = sha
 
 
-def require_visual(record, sha, target="project"):
+def require_visual(record, sha, target="project", *, new_claim=True):
     for row in record.get("visual", {}).values():
         if not row["required"] or target not in ("project", row["phase"], row["step"], row["task"]):
             continue
@@ -396,6 +396,35 @@ def require_visual(record, sha, target="project"):
                 and all(row[k] == record[k] for k in ("projectId", "runId"))
                 and row["planHash"] == record["hash"] and row["version"] == record["plan"]["version"],
                 "mandatory browser check missing or stale")
+        if new_claim and row["scenario"] in ("mobile", "navigation"):
+            # A historical PASS issued before we tracked screen completion is
+            # readable, but cannot justify a new task or phase acceptance.
+            require(type(row.get("completedRequests")) is int and
+                    row["completedRequests"] == row.get("requests") and row["requests"] > 0
+                    and len(row["evidence"]) == 1, "incomplete browser receipt")
+            receipt = row["evidence"][0]
+            require(receipt["file"] == "evidence/browser-" + row["attempt"] + ".json"
+                    and json.loads(receipt["text"]) == {k: v for k, v in row.items() if k != "evidence"},
+                    "browser evidence differs from observation")
+
+
+def check_visual_references(record, key, sha, files):
+    """A receipt supplied as proof must itself be the current observation."""
+    current = {(item["file"], item["sha256"]) for row in record.get("visual", {}).values()
+               if key in ("project", row["phase"], row["step"])
+               and row["status"] == "PASS" and row["revision"] == sha
+               for item in row.get("evidence", [])}
+    for item in files:
+        name = item["file"]
+        generated = re.fullmatch(r"evidence/browser-[0-9a-f]{32}\.json", name)
+        if not generated and '"attempt"' in item["text"]:
+            try:
+                data = json.loads(item["text"])
+            except ValueError:
+                continue
+            generated = isinstance(data, dict) and {"attempt", "scenario", "planHash", "revision"} <= data.keys()
+        if generated:
+            require((name, item["sha256"]) in current, "old or unrelated browser receipt")
 
 
 def result(root, record, action, now, event):
@@ -413,6 +442,8 @@ def result(root, record, action, now, event):
                 "verify each constituent and the combined outcome")
         require("evidence" in action, "verified outcome requires evidence")
     evidence = proof(root, action["evidence"]) if "evidence" in action else []
+    if status == "VERIFIED":
+        check_visual_references(record, key, sha, evidence)
     if key in rows:
         record["rechecks"].append({"target": key, **rows[key]})
     rows[key] = {"actual": action["actual"], "status": status, "evidence": evidence, "at": now, "revision": sha}
@@ -464,7 +495,7 @@ def bind_checks(record, state, event):
 
 def check_requirements(record, state, sha):
     """Join mandatory IDs to their exact rows, covered by require_results on this SHA."""
-    require_visual(record, sha)
+    require_visual(record, sha, new_claim=record["status"] in ("APPROVED", "REWORK"))
     expected = {r["id"]: r["title"] for r in record["plan"]["spec"]["requirements"]}
     users = {k for k in expected if not k.startswith("S-")}
     req = state.get("requirements") or {}
@@ -628,7 +659,7 @@ def transition(root, state, event, old, retry=False):
         if state.get("verification") in SUCCESS or any(
             s["status"] in SUCCESS and s["id"] in ("technical", "g4", "finish") for s in event.get("stages", [])
         ):
-            require_visual(data, candidate)
+            require_visual(data, candidate, new_claim=bool(event.get("stages")))
     if data and data["approval"] and op != "propose":
         bind_checks(data, state, event)
     if op == "propose":

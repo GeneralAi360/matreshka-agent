@@ -136,7 +136,8 @@ async def painted(locator):
         return False
 
     async def frame():
-        return await page.screenshot(clip=dict(x=x, y=y, width=w, height=h), timeout=2000)
+        # Hiding carets mutates every input's inline style during each capture.
+        return await page.screenshot(clip=dict(x=x, y=y, width=w, height=h), caret="initial", timeout=2000)
 
     # Hit testing ignores overlays with pointer-events:none. Temporarily suppress
     # only the marker's paint, without changing its layout, text, or inline style.
@@ -188,11 +189,83 @@ async def visible(locator, *, scroll=True, interactive=False):
     return exposed and await painted(locator)
 
 
-class FormTraffic:
+# These hooks only run in the new test page. Keep native clocks, callback
+# arguments, cancellation and return values. Do not collect document content.
+SCREEN_ACTIVITY = """(() => {
+    if (window !== window.top) return;
+    const nextFrame = window.requestAnimationFrame.bind(window);
+    let version = 0, changed = performance.now(), failed = false;
+    const mark = () => { version++; changed = performance.now(); };
+    const timers = new Set(), frames = new Set(), idle = new Set(), tasks = new Set();
+    function observe(schedule, cancel, pending, repeat = false) {
+        if (!window[schedule]) return;
+        const start = window[schedule], stop = window[cancel];
+        window[schedule] = function(callback, ...args) {
+            const once = !repeat && typeof callback === 'function';
+            const id = start.call(this, once ? function(...values) {
+                pending.delete(id);
+                mark();
+                return callback.apply(this, values);
+            } : callback, ...args);
+            pending.add(id);
+            mark();
+            return id;
+        };
+        window[cancel] = function(id) {
+            if (pending.delete(id)) mark();
+            return stop.call(this, id);
+        };
+    }
+    observe('setTimeout', 'clearTimeout', timers);
+    observe('setInterval', 'clearInterval', timers, true);
+    observe('requestAnimationFrame', 'cancelAnimationFrame', frames);
+    observe('requestIdleCallback', 'cancelIdleCallback', idle);
+    if (window.scheduler?.postTask) {
+        const post = scheduler.postTask;
+        scheduler.postTask = function(...args) {
+            const job = post.apply(this, args);
+            tasks.add(job);
+            mark();
+            const done = () => { tasks.delete(job); mark(); };
+            job.then(done, error => { if (error?.name !== 'AbortError') failed = true; done(); });
+            return job;
+        };
+    }
+    new MutationObserver(mark).observe(document, {
+        subtree:true, childList:true, attributes:true, characterData:true
+    });
+    addEventListener('load', mark, {once:true});
+    function sample() {
+        if (failed || document.readyState !== 'complete' || timers.size || frames.size ||
+            idle.size || tasks.size || performance.now() - changed < 500 ||
+            document.fonts.status === 'loading' ||
+            document.querySelector('[aria-busy="true"],meta[http-equiv="refresh" i]') ||
+            document.getAnimations().some(a => a.playState === 'running')) return null;
+        return version;
+    }
+    // The observer's own frame must not look like application activity.
+    Object.defineProperty(window, '__maScreenState', {value: wait => {
+        if (!wait) return sample();
+        return new Promise(resolve => {
+            function poll() {
+                const v = sample();
+                if (v === null) nextFrame(poll);
+                else resolve(v);
+            }
+            poll();
+        });
+    }});
+})()"""
+
+
+class ObservationTraffic:
     """Track completion of response bodies, including follow-up requests from JS."""
 
     def __init__(self, context):
         self.pending = set()
+        self.completed = 0
+        self.destination = self.version = None
+        self.navigation_pending = False
         self.changed = asyncio.Event()
         context.on("request", self.started)
         context.on("requestfinished", self.finished)
@@ -203,7 +276,9 @@ class FormTraffic:
         self.changed.set()
 
     def finished(self, request):
-        self.pending.discard(request)
+        if request in self.pending:
+            self.pending.remove(request)
+            self.completed += 1
         self.changed.set()
 
     async def settle(self, stats):
@@ -243,9 +318,42 @@ async def marker_visible(marker, *, scroll=True):
     return await visible(marker, scroll=scroll)
 
 
+async def stable_screen(page, traffic, stats):
+    # Network completion and a quiet document are prerequisites, never proof.
+    while True:
+        await traffic.settle(stats)
+        version = await page.evaluate("() => window.__maScreenState(true)")
+        if version is not None and not traffic.changed.is_set():
+            return version
+
+
+async def screen_result(page, marker, traffic, case, stats):
+    while True:
+        version = await stable_screen(page, traffic, stats)
+        if page.url != traffic.destination:
+            raise Stop("CONTROL")
+        seen = await marker_visible(marker, scroll=case != "mobile")
+        if seen and case == "mobile":
+            seen = await marker.evaluate("""el => {
+                const r=el.getBoundingClientRect();
+                return innerWidth===390 && innerHeight===844 &&
+                    r.left>=0 && r.right<=390 && r.top>=0 && r.bottom<=844 &&
+                    document.documentElement.scrollWidth<=390;
+            }""")
+        # A new request or DOM change while checking the pixels invalidates the
+        # entire sample, even if a preliminary heading was already visible.
+        if await page.evaluate("() => window.__maScreenState()") == version and not traffic.changed.is_set():
+            traffic.version = version
+            return seen
+
+
 async def observe(page, reply, case, stats, traffic):
     """Observe a synthetic marker. Never submit a form or export visible text."""
     stats["stage"] = "LOAD"
+    if case != "form":
+        await page.add_init_script(SCREEN_ACTIVITY)
+        traffic.destination = await page.evaluate("url => new URL(url).href", reply["url"])
+        traffic.navigation_pending = True
     response = await page.goto(reply["url"], wait_until="domcontentloaded")
     if not response or not response.ok:
         raise Stop("PAGE")
@@ -253,6 +361,7 @@ async def observe(page, reply, case, stats, traffic):
         raise Stop("NETWORK")
     marker = page.get_by_test_id(reply["expected"])
     if case == "navigation":
+        await asyncio.wait_for(stable_screen(page, traffic, stats), timeout=5)
         link = page.get_by_test_id(reply["control"])
         if not await visible(link, interactive=True):
             return False
@@ -264,6 +373,8 @@ async def observe(page, reply, case, stats, traffic):
         if stats["bad"]:
             raise Stop("NETWORK")
         stats["stage"] = "ACTION"
+        traffic.destination = dest
+        traffic.navigation_pending = True
         await link.click(timeout=4000)
         if page.url != dest:
             return False
@@ -283,19 +394,12 @@ async def observe(page, reply, case, stats, traffic):
         return await asyncio.wait_for(form_result(traffic, field, marker, stats), timeout=7)
     else:
         stats["stage"] = "VIEW"
-    if not await marker_visible(marker, scroll=case != "mobile"):
-        return False
-    if case == "mobile":
-        return await marker.evaluate("""el => {
-          const r=el.getBoundingClientRect();
-          return innerWidth===390 && r.left>=0 && r.right<=390 && r.top>=0 && r.bottom<=844 &&
-            document.documentElement.scrollWidth<=390;
-        }""")
-    return True
+    return await asyncio.wait_for(screen_result(page, marker, traffic, case, stats), timeout=7)
 
 
 async def guarded_observation(context, reply, case, guard, stats):
     site = origin(reply["url"])
+    traffic = ObservationTraffic(context)
 
     def stop():
         # Keep the first failing stage even if later callbacks run during teardown.
@@ -309,6 +413,10 @@ async def guarded_observation(context, reply, case, guard, stats):
         try:
             allowed = (request.method in ("GET", "HEAD") and origin(request.url) == site and
                        not request.redirected_from and request.resource_type != "eventsource")
+            if (allowed and traffic.destination and request.resource_type == "document"
+                    and request.frame == page.main_frame):
+                allowed = traffic.navigation_pending and request.url == traffic.destination
+                traffic.navigation_pending = False
         except ValueError:
             allowed = False
         if not allowed:
@@ -337,13 +445,20 @@ async def guarded_observation(context, reply, case, guard, stats):
     page.set_default_timeout(5000)
     page.on("pageerror", lambda _: stop())
     page.on("popup", lambda _: stop())
+
+    def navigated(frame):
+        if frame == page.main_frame and traffic.destination and frame.url != traffic.destination:
+            stop()
+
+    page.on("framenavigated", navigated)
     # A separate response filter on this newly created page stops redirects
     # before Chromium follows them. Never attach to an existing browser.
     session = await context.new_cdp_session(page)
 
     async def filter_response(event):
         code = event.get("responseStatusCode", 0)
-        if not 200 <= code < 300:
+        refresh = any(h["name"].lower() == "refresh" for h in event.get("responseHeaders", []))
+        if not 200 <= code < 300 or refresh:
             stop()
             await session.send("Fetch.failRequest", {"requestId": event["requestId"], "errorReason": "BlockedByClient"})
         else:
@@ -351,7 +466,6 @@ async def guarded_observation(context, reply, case, guard, stats):
 
     session.on("Fetch.requestPaused", filter_response)
     await session.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Response"}]})
-    traffic = FormTraffic(context) if case == "form" else None
     result = await observe(page, reply, case, stats, traffic)
     if guard and not stats["bad"]:
         before = stats["stage"]
@@ -359,8 +473,16 @@ async def guarded_observation(context, reply, case, guard, stats):
         await guard.extension(context)
         await guard.verify("observed")
         stats["stage"] = before
-    if stats["bad"] or not stats["requests"] or (result and traffic and traffic.changed.is_set()):
+    if result and traffic.destination:
+        version = await page.evaluate("() => window.__maScreenState()")
+        if page.url != traffic.destination or version is None or version != traffic.version:
+            raise Stop("UNAVAILABLE")
+    if stats["bad"] or not stats["requests"] or (result and traffic.changed.is_set()):
         raise Stop("NETWORK")
+    if result and traffic.destination:
+        if traffic.pending or traffic.completed != stats["requests"]:
+            raise Stop("NETWORK")
+        stats["completedRequests"] = traffic.completed
     return result
 
 
