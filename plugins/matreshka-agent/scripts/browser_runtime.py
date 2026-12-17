@@ -394,9 +394,14 @@ SCREEN_ACTIVITY = r"""(() => {
     const playing = a => a.pending || a.playState === 'running';
     // A loaded resource can still change the page at a media cue or at
     // playback end, without another request or a JavaScript timer.
+    // An element adopted from an iframe retains the original window's
+    // prototype. Identify it by namespace and local name in the new tree.
+    const htmlNS = 'http://www.w3.org/1999/xhtml';
+    const svgNS = 'http://www.w3.org/2000/svg';
     const media = new Set();
     function watchMedia(node) {
-        if (!(node instanceof HTMLMediaElement) || media.has(node)) return;
+        if (node.namespaceURI !== htmlNS || (node.localName !== 'video' && node.localName !== 'audio') ||
+            media.has(node)) return;
         media.add(node);
         for (const name of ['loadstart', 'loadeddata', 'play', 'playing', 'pause', 'waiting',
                             'seeking', 'seeked', 'emptied', 'ended', 'error', 'ratechange']) {
@@ -552,7 +557,7 @@ SCREEN_ACTIVITY = r"""(() => {
                 if (!root.isConnected) continue;
                 for (const element of root.querySelectorAll('*')) {
                     if (element.shadowRoot) watch(element.shadowRoot);
-                    if (element instanceof HTMLMediaElement) watchMedia(element);
+                    watchMedia(element);
                 }
             }
             scanned = version;
@@ -574,7 +579,7 @@ SCREEN_ACTIVITY = r"""(() => {
             if (root.querySelector('[aria-busy="true" i],meta[http-equiv="refresh" i]') ||
                 root.getAnimations().some(playing)) return true;
             for (const node of root.querySelectorAll('animate,animateTransform,animateMotion,set')) {
-                if (!(node instanceof SVGAnimationElement)) continue;
+                if (node.namespaceURI !== svgNS) continue;
                 if (!svgDone.has(node)) return true;
                 // Chromium returns the current or *next* interval, including
                 // beginElementAt() and changes made by an endEvent listener.
@@ -638,11 +643,17 @@ SCREEN_ACTIVITY = r"""(() => {
             for (const root of roots) {
                 if (!root.isConnected) continue;
                 for (const node of root.querySelectorAll('*')) {
-                    if (node instanceof HTMLImageElement) add(node.currentSrc);
-                    if (node instanceof HTMLInputElement && node.type === 'image') add(node.src);
-                    if (node instanceof HTMLVideoElement) add(node.poster);
-                    if (node instanceof SVGImageElement || node instanceof SVGFEImageElement)
+                    const tag = node.localName;
+                    if (node.namespaceURI === htmlNS) {
+                        if (tag === 'img') add(node.currentSrc);
+                        if (tag === 'input' && node.type === 'image') add(node.src);
+                        if (tag === 'video') add(node.poster);
+                        // A GIF can paint without an img or a child document.
+                        if (tag === 'object') add(node.data);
+                        if (tag === 'embed') add(node.src);
+                    } else if (node.namespaceURI === svgNS && (tag === 'image' || tag === 'feImage')) {
                         add(node.href.baseVal);
+                    }
                     styles(getComputedStyle(node));
                     for (const pseudo of ['::before','::after']) {
                         const s = getComputedStyle(node, pseudo);
@@ -722,7 +733,7 @@ class ObservationTraffic:
     def finished(self, request):
         if request in self.pending:
             self.pending.remove(request)
-            if self.destination and request.resource_type == "image":
+            if self.destination and request.resource_type in ("image", "document"):
                 self.images.append(request)
             self.completed += 1
         self.changed.set()
@@ -730,10 +741,21 @@ class ObservationTraffic:
     async def image_span(self, page):
         while self.images:
             request = self.images.pop()
+            # Without a type attribute, Chromium may render the image as
+            # a nested document. Use the browser's resolved content type
+            # even when the HTTP header is missing. Never read HTML bodies.
+            if request.resource_type == "document":
+                frame = request.frame
+                if frame == page.main_frame or frame.is_detached():
+                    continue
+                mime = await frame.evaluate("() => document.contentType")
+                if not mime.startswith("image/"):
+                    continue
             response = await request.response()
             if response is None:
                 raise Stop("UNAVAILABLE")
-            mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            if request.resource_type == "image":
+                mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
             # Chromium can play animated bytes despite a static Content-Type.
             # Keep the same size limits and inspect the original response only.
             if int(response.headers.get("content-length", 0)) > _IMAGE_LIMIT:

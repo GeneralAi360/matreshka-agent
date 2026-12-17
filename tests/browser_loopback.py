@@ -398,8 +398,67 @@ def dynamic_screen():
         "still": image[:second] + b'\x3b',
         "loop": image[:19] + b'\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00' + image[19:],
     }
+
+    def full_size_gif(effect):
+        # An image document paints at intrinsic size, unlike a scaled img.
+        # Repeat clear/pixel pairs to keep the GIF code width at three bits.
+        width, height = 360, 64
+        dims = width.to_bytes(2, "little") + height.to_bytes(2, "little")
+
+        def frame(white):
+            group = sum((4 + 8 * int(white)) << (6 * i) for i in range(4))
+            pixels = group.to_bytes(3, "little") * (width * height // 4) + b"\x05"
+            blocks = (pixels[pos:pos+255] for pos in range(0, len(pixels), 255))
+            return (bytes([33, 249, 4, 9 if white else 1, 200, 0, 0, 0, 44, 0, 0, 0, 0])
+                    + dims + b"\0\x02" + b"".join(bytes([len(s)]) + s for s in blocks) + b"\0")
+
+        return (b"GIF89a" + dims + bytes.fromhex("800000000000ffffff")
+                + frame(effect == "reveal") + frame(effect == "cover") + b";")
+
+    def moved(markup, after=""):
+        # Nodes moved from another window retain its prototype.
+        return f"""
+const frame = document.createElement("iframe");
+frame.hidden = true;
+frame.onload = () => {{
+    const body = frame.contentDocument.body;
+    body.innerHTML = '{markup}';
+    const child = document.body.appendChild(body.firstElementChild);
+    frame.remove();
+    {after}
+}};
+frame.srcdoc = "<body></body>";
+document.body.append(frame);"""
+
+    # Removing the original frame can suppress ended callbacks. Check
+    # finite playback and a continuous loop independently of their delivery.
+    player = f'<video muted playsinline width="32" height="24" src="{video}"></video>'
+    scripts["embedded-moved-player"] = moved(player, 'child.muted = true; child.play();')
+    scripts["embedded-moved-loop"] = moved(player, 'child.loop = true; child.muted = true; child.play();')
+    scripts["embedded-moved-svg"] = moved(
+        '<svg width="32" height="24"><rect width="24" height="24">'
+        '<animate attributeName="opacity" from="0" to="1" begin="1.7s" dur=".25s"/>'
+        '</rect></svg>',
+        'child.querySelector("animate").addEventListener("endEvent", () => el.hidden = true);')
+    scripts["embedded-moved-img"] = moved(
+        f'<img style="{style}" src="data:image/gif;base64,{base64.b64encode(image).decode()}">')
+
     for effect, data in previews.items():
         encoded = base64.b64encode(data).decode()
+        for tag, attr in (("object", "data"), ("embed", "src")):
+            for kind, value in (("typed", f"data:image/gif;base64,{encoded}"),
+                                ("plain", f"data:;base64,{encoded}"), ("header", "/preview")):
+                mode = f"embedded-{kind}-{tag}-{effect}"
+                overlay = f'<{tag} {attr}="{value}" type="image/gif" style="{style};object-fit:fill">'
+                if tag == "object":
+                    overlay += "</object>"
+                scripts[mode] = f"""document.body.insertAdjacentHTML('beforeend', '{overlay}');"""
+                if kind == "typed":
+                    scripts[f"embedded-moved-{tag}-{effect}"] = moved(overlay)
+                elif kind == "header":
+                    markup = overlay.replace(' type="image/gif"', '')
+                    scripts[f"embedded-header-document-{tag}-{effect}"] = (
+                        f"""document.body.insertAdjacentHTML('beforeend', '{markup}');""")
         for source in ("file", "header", "plain"):
             mode = f"mime-{source}-{effect}"
             scripts[mode] = f"""const preview = new Image();
@@ -424,9 +483,10 @@ reader.readAsDataURL(new Blob([Uint8Array.from(atob("{encoded}"), c => c.charCod
             state["visits"].append(self.path)
             mode = state["mode"]
             if self.path == "/preview":
-                data = previews[mode.rsplit("-", 1)[1]]
+                effect = mode.rsplit("-", 1)[1]
+                data = full_size_gif(effect) if "-document-" in mode else previews[effect]
                 self.send_response(200)
-                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Type", "image/gif" if mode.startswith("embedded-") else "image/jpeg")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -673,6 +733,28 @@ class Completion(unittest.TestCase):
                      for effect, expected in (("cover", "FAIL"), ("reveal", "PASS"),
                                               ("still", "PASS"), ("loop", "NOT_RUN"))]
             self.check_images(case, "mime-", modes)
+
+    def test_embedded_image(self):
+        for case in ("mobile", "navigation"):
+            modes = [(kind + "-" + tag + "-" + effect, want)
+                     for tag in ("object", "embed") for kind in ("typed", "plain")
+                     for effect, want in (("cover", "FAIL"), ("reveal", "PASS"))]
+            if case == "mobile":
+                modes.extend([(kind + "-" + tag + "-" + effect, want)
+                              for tag in ("object", "embed")
+                              for kind, effect, want in (("typed", "loop", "NOT_RUN"),
+                                                         ("typed", "still", "PASS"),
+                                                         ("header", "cover", "FAIL"))])
+            self.check_images(case, "embedded-", modes)
+
+    def test_adopted_and_document_images(self):
+        for case in ("mobile", "navigation"):
+            modes = [(kind + "-" + tag + "-" + effect, want)
+                     for tag in ("object", "embed") for kind in ("moved", "header-document")
+                     for effect, want in (("cover", "FAIL"), ("reveal", "PASS"))]
+            modes.extend([("moved-player", "PASS"), ("moved-loop", "NOT_RUN"),
+                          ("moved-svg", "FAIL"), ("moved-img", "FAIL")])
+            self.check_images(case, "embedded-", modes)
 
     def check_images(self, case, prefix, modes):
         for name, want in modes:
