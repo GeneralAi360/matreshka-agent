@@ -160,6 +160,22 @@ def dynamic_screen():
         "history": "history.pushState({}, '', '/elsewhere')",
         "redirect": "location.replace('/elsewhere')",
         "timer": "setTimeout(() => el.hidden = true, 1150)",
+        "signal": """const sig = AbortSignal.timeout(1900);
+            sig.addEventListener("abort", () => el.hidden = true);""",
+        "expiry": "AbortSignal.timeout(2850).onabort = () => el.hidden = true",
+        "reveal": """el.hidden = true;
+            const sig = AbortSignal.timeout(2850);
+            sig.onabort = () => el.hidden = sig.reason.name !== "TimeoutError";""",
+        "nested": """const f = document.createElement("iframe"); document.body.append(f);
+            f.contentWindow.setTimeout(() => el.hidden = true, 1800);""",
+        "shared": """const script = new Blob([
+                "onconnect = e => { const p = e.ports[0];",
+                "AbortSignal.timeout(1900).onabort = () => { p.postMessage(false); close(); }; };"
+            ], {type: "text/javascript"});
+            const w = new SharedWorker(URL.createObjectURL(script));
+            w.port.onmessage = () => { el.hidden = true; w.port.close(); };""",
+        "worker": """const w = new Worker("/late.js");
+            w.onmessage = () => { el.hidden = true; w.terminate(); };""",
         "chain": "await (await fetch('/second')).text(); el.hidden = true",
         "frame": """const start = performance.now();
             requestAnimationFrame(function tick(t) {
@@ -187,6 +203,12 @@ def dynamic_screen():
             mode = state["mode"]
             if self.path == "/elsewhere":
                 self.send_error(404)
+                return
+            if self.path == "/late.js":
+                self.send_response(200)
+                self.send_header("Content-Type", "text/javascript")
+                self.end_headers()
+                self.wfile.write(b"setTimeout(() => postMessage('done'), 1800)")
                 return
             if self.path in ("/pending", "/second"):
                 if mode == "302":
@@ -266,6 +288,25 @@ class Completion(unittest.TestCase):
                         else:
                             with self.assertRaisesRegex(ValueError, "browser"):
                                 self.submit(root, file)
+                            self.assertNotIn("P1-1", pp.read(root)["results"])
+                            self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
+
+    def test_deferred_effects_on_marker(self):
+        for case in ("mobile", "navigation"):
+            with tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                root = Path(temp)
+                approved(root)
+                for mode in ("signal", "expiry", "nested", "worker", "shared", "reveal"):
+                    with self.subTest(case=case, mode=mode):
+                        result, proof = self.verify_screen(root, url, state, case, mode)
+                        if mode == "reveal":
+                            self.assertEqual(result["status"], "PASS")
+                            self.submit(root, proof)
+                            self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                        else:
+                            self.assertEqual(result["status"], "NOT_RUN" if mode == "shared" else "FAIL")
+                            with self.assertRaisesRegex(ValueError, "browser"):
+                                self.submit(root, proof)
                             self.assertNotIn("P1-1", pp.read(root)["results"])
                             self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
 

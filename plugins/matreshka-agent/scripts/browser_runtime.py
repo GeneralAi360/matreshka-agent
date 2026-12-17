@@ -192,7 +192,6 @@ async def visible(locator, *, scroll=True, interactive=False):
 # These hooks only run in the new test page. Keep native clocks, callback
 # arguments, cancellation and return values. Do not collect document content.
 SCREEN_ACTIVITY = """(() => {
-    if (window !== window.top) return;
     const nextFrame = window.requestAnimationFrame.bind(window);
     let version = 0, changed = performance.now(), failed = false;
     const mark = () => { version++; changed = performance.now(); };
@@ -220,6 +219,31 @@ SCREEN_ACTIVITY = """(() => {
     observe('setInterval', 'clearInterval', timers, true);
     observe('requestAnimationFrame', 'cancelAnimationFrame', frames);
     observe('requestIdleCallback', 'cancelIdleCallback', idle);
+    // Native timeout signals do not go through window.setTimeout. Observe
+    // the original signal so both onabort and event listeners retain their
+    // ordering, abort reason and active-time clock.
+    if (window.AbortSignal?.timeout) {
+        const timeout = AbortSignal.timeout;
+        AbortSignal.timeout = function(milliseconds) {
+            const signal = timeout.call(this, milliseconds);
+            tasks.add(signal);
+            mark();
+            signal.addEventListener('abort', () => { tasks.delete(signal); mark(); }, {once:true});
+            return signal;
+        };
+    }
+    // Playwright's page worker events exclude SharedWorker (including
+    // inline workers). A shared port cannot attest to all pending work.
+    if (window.SharedWorker) {
+        window.SharedWorker = new Proxy(window.SharedWorker, {
+            construct(target, args, ctor) {
+                const worker = Reflect.construct(target, args, ctor);
+                failed = true;
+                mark();
+                return worker;
+            }
+        });
+    }
     if (window.scheduler?.postTask) {
         const post = scheduler.postTask;
         scheduler.postTask = function(...args) {
@@ -236,12 +260,25 @@ SCREEN_ACTIVITY = """(() => {
     });
     addEventListener('load', mark, {once:true});
     function sample() {
-        if (failed || document.readyState !== 'complete' || timers.size || frames.size ||
+        // false means unobservable, null means still in progress.
+        if (failed) return false;
+        if (document.readyState !== 'complete' || timers.size || frames.size ||
             idle.size || tasks.size || performance.now() - changed < 500 ||
             document.fonts.status === 'loading' ||
             document.querySelector('[aria-busy="true"],meta[http-equiv="refresh" i]') ||
             document.getAnimations().some(a => a.playState === 'running')) return null;
-        return version;
+        // A same-origin child can schedule a change in its parent. A frame
+        // without an accessible observer cannot establish a stable sample.
+        let stamp = String(version);
+        for (let i = 0; i < window.length; i++) {
+            let child;
+            try { child = window.frames[i].__maScreenState?.(); }
+            catch { return null; }
+            if (child === false) return false;
+            if (child == null) return null;
+            stamp += '(' + child + ')';
+        }
+        return stamp;
     }
     // The observer's own frame must not look like application activity.
     Object.defineProperty(window, '__maScreenState', {value: wait => {
@@ -263,6 +300,7 @@ class ObservationTraffic:
 
     def __init__(self, context):
         self.pending = set()
+        self.workers = set()
         self.completed = 0
         self.destination = self.version = None
         self.navigation_pending = False
@@ -270,6 +308,18 @@ class ObservationTraffic:
         context.on("request", self.started)
         context.on("requestfinished", self.finished)
         context.on("requestfailed", self.finished)
+
+    def worker_started(self, worker):
+        # Dedicated workers have their own event loops. Even with no pending
+        # request, a worker can still post a delayed result to the page.
+        self.workers.add(worker)
+        self.changed.set()
+
+        def closed(*_):
+            self.workers.discard(worker)
+            self.changed.set()
+
+        worker.on("close", closed)
 
     def started(self, request):
         self.pending.add(request)
@@ -287,13 +337,13 @@ class ObservationTraffic:
             if stats["bad"]:
                 raise Stop("NETWORK")
             self.changed.clear()
-            if self.pending:
+            if self.pending or self.workers:
                 await self.changed.wait()
             else:
                 try:
                     await asyncio.wait_for(self.changed.wait(), timeout=0.5)
                 except asyncio.TimeoutError:
-                    if not self.pending and not self.changed.is_set():
+                    if not self.pending and not self.workers and not self.changed.is_set():
                         return
 
 
@@ -323,6 +373,8 @@ async def stable_screen(page, traffic, stats):
     while True:
         await traffic.settle(stats)
         version = await page.evaluate("() => window.__maScreenState(true)")
+        if version is False:
+            raise Stop("UNAVAILABLE")
         if version is not None and not traffic.changed.is_set():
             return version
 
@@ -351,6 +403,7 @@ async def observe(page, reply, case, stats, traffic):
     """Observe a synthetic marker. Never submit a form or export visible text."""
     stats["stage"] = "LOAD"
     if case != "form":
+        page.on("worker", traffic.worker_started)
         await page.add_init_script(SCREEN_ACTIVITY)
         traffic.destination = await page.evaluate("url => new URL(url).href", reply["url"])
         traffic.navigation_pending = True
@@ -480,7 +533,7 @@ async def guarded_observation(context, reply, case, guard, stats):
     if stats["bad"] or not stats["requests"] or (result and traffic.changed.is_set()):
         raise Stop("NETWORK")
     if result and traffic.destination:
-        if traffic.pending or traffic.completed != stats["requests"]:
+        if traffic.pending or traffic.workers or traffic.completed != stats["requests"]:
             raise Stop("NETWORK")
         stats["completedRequests"] = traffic.completed
     return result
