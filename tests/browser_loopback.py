@@ -1,5 +1,7 @@
 """Local-only browser acceptance, outside the installed skill package."""
+import base64
 import http.client
+import io
 import json
 import os
 import signal
@@ -11,6 +13,7 @@ import tempfile
 import threading
 import sys
 import unittest
+import wave
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugins/matreshka-agent/scripts"))
@@ -152,8 +155,60 @@ def local_site(events=None):
 def dynamic_screen():
     """Local page with an immediate marker and a later, independently observed verdict."""
     state = dict(case="mobile", mode="ok", visits=[], completed=0)
+    # Deterministic, silent blue VP8 test clip. No external URL or player.
+    # ffmpeg -f lavfi -i color=blue:s=32x24:r=3:d=2.4 -an -c:v libvpx -threads 1
+    #   -flags:v +bitexact -fflags +bitexact -map_metadata -1 -f webm pipe:1 | base64
+    video = (
+        'data:video/webm;base64,'
+        'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwH/////////EU2bdKtNu4tTq4QVSalmU6yBoU27i1'
+        'OrhBZUrmtTrIG7TbuMU6uEElTDZ1OsggEI7AEAAAAAAABoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSa'
+        'lmlSrXsYMPQkBNgIRMYXZmV0GETGF2ZhZUrmvIrgEAAAAAAAA/14EBc8WIAAAAAAAAAAGcgQAitZyDdW5kiIEAhoVWX1ZQ'
+        'OIOBASPjg4QT3kNV4JCwgSC6gRiagQJVsIRVuYEBElTDZ6xzc6ljwItjxYgAAAAAAAAAAWfImEWjh0VOQ09ERVJEh4tMYX'
+        'ZjIGxpYnZweB9DtnVAh+eBAKO9gQAAgNACAJ0BKiAAGAAARwiFhYiFhIgCAgJ1qgP4AgghCD0A/v9NEv/8WFfxYV/FhX/x'
+        'YV/8/M7txfzmAKOVgQFNALEBAAUQrAAYABhYL/QACHAAo5WBApsAsQEABRCsABgAGFgv9AAIcACjlYED6ACxAQAFEKwAGA'
+        'AYWC/0AAhwAB9DtnXg54IFNaOVgQAAALEBAAUQrAAYABhYL/QACHAAo5WBAU4AsQEABRCsABgAGFgv9AAIcACjlYECmwCx'
+        'AQAFEKwAGAAYWC/0AAhwAKOVgQPoALEBAAUQEBRgAGFgv9AAIcAA'
+    )
+    media = f"""const clip = document.createElement('video');
+        clip.width = 32; clip.height = 24; clip.muted = true; clip.playsInline = true;
+        clip.src = '{video}';"""
+    wav = io.BytesIO()
+    with wave.open(wav, "wb") as audio:
+        audio.setparams((1, 1, 8000, 0, "NONE", "not compressed"))
+        audio.writeframes(bytes([128]) * 21600)
+    sound = "data:audio/wav;base64," + base64.b64encode(wav.getvalue()).decode()
+    hidden = "clip.onended = () => el.hidden = true;"
+    background = f"""const v = document.createElement('audio'); v.muted = true;
+        v.src = '{sound}'; v.setAttribute('autoplay', '');
+        v.onended = () => el.hidden = !el.hidden;"""
     scripts = {
         "ok": "",
+        "media-attribute-hide": background,
+        "media-attribute-show": background + "el.hidden = true;",
+        "media-hide": media + hidden + "document.body.append(clip); clip.autoplay = true;",
+        "media-show": media + """el.hidden = true; clip.playbackRate = 0.7;
+            clip.onended = () => el.hidden = false; document.body.append(clip); clip.play();""",
+        "media-loop": media + "clip.loop = true; document.body.append(clip); clip.play();",
+        "media-idle": media + "clip.preload = 'none'; document.body.append(clip);",
+        "media-detached": media + hidden + "clip.play();",
+        "media-shadow": media + hidden + """const host = document.createElement('div');
+            document.body.append(host);
+            host.attachShadow({mode:'closed'}).append(clip); clip.play();""",
+        "media-parser": f"""const host = document.createElement('article'); document.body.append(host);
+            host.setHTMLUnsafe('<div><template shadowrootmode="closed">' +
+                '<video muted playsinline autoplay width=32 height=24 src="{video}" ' +
+                'onended="document.getElementsByTagName(&quot;h1&quot;)[0].hidden = true"></video></template></div>');""",
+        "media-sound": f"""const audio = new Audio(); audio.muted = true;
+            audio.onended = () => el.hidden = true;
+            audio.src = '{sound}'; audio.autoplay = true;""",
+        "media-frame": media + """const f = document.createElement('iframe'); document.body.append(f);
+            f.contentDocument.body.innerHTML = '<video autoplay muted playsinline></video>';
+            const v = f.contentDocument.querySelector('video');
+            v.onended = () => el.hidden = true; v.src = clip.src;""",
+        "media-request": media + """document.body.append(clip);
+            clip.onended = async () => {await (await fetch('/second')).text(); el.hidden = true;};
+            clip.play();""",
         "hide": "el.hidden = true",
         "link-hide": "setTimeout(() => el.hidden = true, 900)",
         "overflow": "document.body.style.width = '650px'",
@@ -466,6 +521,35 @@ class Completion(unittest.TestCase):
                 self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
                 self.submit(root, new, latest)
                 self.assertEqual(pp.read(root)["results"]["P1-1"]["revision"], latest)
+
+    def test_media_result(self):
+        for case in ("mobile", "navigation"):
+            modes = [("media-hide", "FAIL"), ("media-show", "PASS"),
+                     ("media-loop", "NOT_RUN"), ("media-idle", "PASS"),
+                     ("media-shadow", "FAIL"), ("media-detached", "FAIL"),
+                     ("media-frame", "FAIL"), ("media-request", "FAIL"),
+                     ("media-parser", "FAIL")]
+            # The link click supplies user activation for detached audio.
+            if case == "navigation":
+                modes.extend([("media-sound", "FAIL"), ("media-attribute-hide", "FAIL"),
+                              ("media-attribute-show", "PASS")])
+            for mode, want in modes:
+                with self.subTest(case=case, mode=mode), tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                    root = Path(temp)
+                    approved(root)
+                    result, proof = self.verify_screen(root, url, state, case, mode)
+                    self.assertEqual(result["status"], want)
+                    if mode == "media-request":
+                        self.assertEqual(state["visits"].count("/second"), 1)
+                        self.assertEqual(state["completed"], 2)
+                    if want == "PASS":
+                        self.submit(root, proof)
+                        self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "browser"):
+                            self.submit(root, proof)
+                        self.assertNotIn("P1-1", pp.read(root)["results"])
+                        self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
 
     def test_delayed_link(self):
         for mode, reason in (("link-503", "NETWORK"), ("link-wrong", "NETWORK"),

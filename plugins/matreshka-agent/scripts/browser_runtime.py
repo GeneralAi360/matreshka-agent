@@ -273,6 +273,64 @@ SCREEN_ACTIVITY = """(() => {
         }
     });
     const playing = a => a.pending || a.playState === 'running';
+    // A loaded resource can still change the page at a media cue or at
+    // playback end, without another request or a JavaScript timer.
+    const media = new Set();
+    function watchMedia(node) {
+        if (!(node instanceof HTMLMediaElement) || media.has(node)) return;
+        media.add(node);
+        for (const name of ['loadstart', 'loadeddata', 'play', 'playing', 'pause', 'waiting',
+                            'seeking', 'seeked', 'emptied', 'ended', 'error', 'ratechange']) {
+            node.addEventListener(name, mark);
+        }
+        mark();
+    }
+    // A player can be started from a detached element. Preserve the
+    // original play promise, including its cancellation and rejection.
+    const player = HTMLMediaElement.prototype;
+    // new Audio() and detached videos may start by setting autoplay,
+    // without calling play() or ever being inserted in a document.
+    window.Audio = new Proxy(window.Audio, {
+        construct(target, args, ctor) {
+            const node = Reflect.construct(target, args, ctor);
+            watchMedia(node);
+            return node;
+        }
+    });
+    // setAttribute('autoplay', '') need not invoke the JS property
+    // setter. Register detached players at creation, before either path.
+    for (const name of ['createElement', 'createElementNS']) {
+        const create = Document.prototype[name];
+        Document.prototype[name] = function(...args) {
+            const node = create.apply(this, args);
+            watchMedia(node);
+            return node;
+        };
+    }
+    const autoplay = Object.getOwnPropertyDescriptor(player, 'autoplay');
+    Object.defineProperty(player, 'autoplay', {...autoplay, set(value) {
+        autoplay.set.call(this, value);
+        watchMedia(this);
+    }});
+    const play = player.play;
+    player.play = function(...args) {
+        const result = play.apply(this, args);
+        watchMedia(this);
+        tasks.add(result);
+        mark();
+        const done = () => { tasks.delete(result); mark(); };
+        result.then(done, e => { if (e?.name !== 'AbortError') failed = true; done(); });
+        return result;
+    };
+    function mediaBusy(node) {
+        if (node.seeking || node.networkState === HTMLMediaElement.NETWORK_LOADING) return true;
+        if (node.ended) return false;
+        if (!node.paused) return true;
+        // An autoplay request can still be waiting for data or permission.
+        // An idle manual player with no pending action need not be played.
+        return node.autoplay && (node.srcObject || node.currentSrc ||
+               node.hasAttribute('src') || node.querySelector('source'));
+    }
     // A document's mutation observer, selectors and getAnimations() do
     // not cross shadow boundaries. Watch each tree, including nested hosts
     // and components whose animation moves a different element on screen.
@@ -306,6 +364,14 @@ SCREEN_ACTIVITY = """(() => {
         mark();
     }
     watch(document);
+    // Chromium can supply the root of a parser-created closed component.
+    // The ordinary shadowRoot property cannot expose this tree.
+    Object.defineProperty(window, '__maWatchTree', {value: root => {
+        if (!(root instanceof ShadowRoot)) return null;
+        if (roots.has(root)) return false;
+        watch(root);
+        return true;
+    }});
     const attach = Element.prototype.attachShadow;
     Element.prototype.attachShadow = function(...args) {
         const root = attach.apply(this, args);
@@ -320,8 +386,10 @@ SCREEN_ACTIVITY = """(() => {
             const before = version;
             for (const root of roots) {
                 if (!root.isConnected) continue;
-                for (const element of root.querySelectorAll('*'))
+                for (const element of root.querySelectorAll('*')) {
                     if (element.shadowRoot) watch(element.shadowRoot);
+                    if (element instanceof HTMLMediaElement) watchMedia(element);
+                }
             }
             scanned = version;
             if (before !== version) return true;
@@ -330,6 +398,9 @@ SCREEN_ACTIVITY = """(() => {
             // An explicit attribute overrides the custom element's default.
             if (host.isConnected && !host.hasAttribute('aria-busy') &&
                 state.ariaBusy?.toLowerCase() === 'true') return true;
+        }
+        for (const node of media) {
+            if (mediaBusy(node)) return true;
         }
         for (const effect of effects) {
             if (playing(effect)) return true;
@@ -463,6 +534,39 @@ async def marker_visible(marker, *, scroll=True):
     return await visible(marker, scroll=scroll)
 
 
+async def watch_closed_trees(session):
+    """Bind observers inside declarative closed roots in our isolated tab."""
+    # Use only tree structure and transient node IDs. Do not persist the
+    # protocol reply, DOM content, attributes, or remote object handles.
+    pending = [(await session.send("DOM.getDocument", {"depth": -1, "pierce": True}))["root"]]
+    changed = False
+    while pending:
+        node = pending.pop()
+        pending.extend(node.get("children", ()))
+        if "contentDocument" in node:
+            pending.append(node["contentDocument"])
+        for root in node.get("shadowRoots", ()):
+            if root["shadowRootType"] == "user-agent":
+                continue
+            pending.append(root)
+            if root["shadowRootType"] != "closed":
+                continue
+            result = await session.send("DOM.resolveNode", {"backendNodeId": root["backendNodeId"]})
+            handle = result["object"]["objectId"]
+            try:
+                response = await session.send("Runtime.callFunctionOn", {
+                    "objectId": handle, "returnByValue": True,
+                    "functionDeclaration": "function(){return this.ownerDocument.defaultView.__maWatchTree(this)}",
+                })
+                observed = response["result"].get("value")
+                if not isinstance(observed, bool):
+                    raise Stop("UNAVAILABLE")
+                changed |= observed
+            finally:
+                await session.send("Runtime.releaseObject", {"objectId": handle})
+    return changed
+
+
 async def stable_screen(page, traffic, stats):
     # Network completion and a quiet document are prerequisites, never proof.
     while True:
@@ -471,7 +575,10 @@ async def stable_screen(page, traffic, stats):
         if version is False:
             raise Stop("UNAVAILABLE")
         if version is not None and not traffic.changed.is_set():
-            return version
+            if await watch_closed_trees(traffic.session):
+                continue
+            if not traffic.changed.is_set() and await page.evaluate("() => window.__maScreenState()") == version:
+                return version
 
 
 async def screen_result(page, marker, traffic, case, stats):
@@ -617,6 +724,7 @@ async def guarded_observation(context, reply, case, guard, stats):
     # A separate response filter on this newly created page stops redirects
     # before Chromium follows them. Never attach to an existing browser.
     session = await context.new_cdp_session(page)
+    traffic.session = session
 
     async def filter_response(event):
         code = event.get("responseStatusCode", 0)
