@@ -159,13 +159,13 @@ async def painted(locator):
     return before != hidden
 
 
-async def visible(locator, *, scroll=True):
+async def visible(locator, *, scroll=True, interactive=False):
     """Require an exposed, painted box. Playwright's 'visible' includes opacity:0."""
     if not await locator.is_visible():
         return False
     if scroll:
         await locator.scroll_into_view_if_needed(timeout=2000)
-    exposed = await locator.evaluate("""el => {
+    exposed = await locator.evaluate("""(el, interactive) => {
         if (!el.checkVisibility({opacityProperty:true, visibilityProperty:true,
                                  checkOpacity:true, checkVisibilityCSS:true, contentVisibilityAuto:true}))
             return false;
@@ -173,7 +173,8 @@ async def visible(locator, *, scroll=True):
             const s=getComputedStyle(p);
             if (Number(s.opacity)===0 || s.filter.includes('opacity(0)')) return false;
         }
-        // Conservative geometric check. Never return DOM text or a screenshot.
+        // A label need not receive clicks. The paint test still detects opaque covers.
+        if (!interactive) return true;
         return [...el.getClientRects()].some(r=>{
             const x=Math.max(0,r.left), y=Math.max(0,r.top);
             const w=Math.min(innerWidth,r.right)-x, h=Math.min(innerHeight,r.bottom)-y;
@@ -183,11 +184,66 @@ async def visible(locator, *, scroll=True):
                 return hit!==null && el.contains(hit);
             }));
         });
-    }""")
+    }""", interactive)
     return exposed and await painted(locator)
 
 
-async def observe(page, reply, case, stats):
+class FormTraffic:
+    """Track completion of response bodies, including follow-up requests from JS."""
+
+    def __init__(self, context):
+        self.pending = set()
+        self.changed = asyncio.Event()
+        context.on("request", self.started)
+        context.on("requestfinished", self.finished)
+        context.on("requestfailed", self.finished)
+
+    def started(self, request):
+        self.pending.add(request)
+        self.changed.set()
+
+    def finished(self, request):
+        self.pending.discard(request)
+        self.changed.set()
+
+    async def settle(self, stats):
+        # A quiet interval alone is insufficient while a response is outstanding.
+        while True:
+            if stats["bad"]:
+                raise Stop("NETWORK")
+            self.changed.clear()
+            if self.pending:
+                await self.changed.wait()
+            else:
+                try:
+                    await asyncio.wait_for(self.changed.wait(), timeout=0.5)
+                except asyncio.TimeoutError:
+                    if not self.pending and not self.changed.is_set():
+                        return
+
+
+async def form_result(traffic, field, marker, stats):
+    while True:
+        await traffic.settle(stats)
+        seen = await marker_visible(marker)
+        value = await field.input_value()
+        # A new validation may have started while reading the DOM or measuring paint.
+        if not traffic.changed.is_set():
+            return value == "Synthetic sample" and seen
+
+
+async def marker_visible(marker, *, scroll=True):
+    try:
+        await marker.wait_for(state="visible", timeout=2000)
+    except Exception as exc:
+        from playwright.async_api import TimeoutError as MarkerTimeout
+        if isinstance(exc, MarkerTimeout):
+            return False
+        raise
+    return await visible(marker, scroll=scroll)
+
+
+async def observe(page, reply, case, stats, traffic):
     """Observe a synthetic marker. Never submit a form or export visible text."""
     stats["stage"] = "LOAD"
     response = await page.goto(reply["url"], wait_until="domcontentloaded")
@@ -198,7 +254,7 @@ async def observe(page, reply, case, stats):
     marker = page.get_by_test_id(reply["expected"])
     if case == "navigation":
         link = page.get_by_test_id(reply["control"])
-        if not await visible(link):
+        if not await visible(link, interactive=True):
             return False
         if not await link.evaluate("el => el.tagName === 'A' && !el.target && el.hasAttribute('href')"):
             raise Stop("CONTROL")
@@ -212,10 +268,11 @@ async def observe(page, reply, case, stats):
         if page.url != dest:
             return False
     elif case == "form":
+        await asyncio.wait_for(traffic.settle(stats), timeout=5)
         if await visible(marker):
             return False
         field = page.get_by_test_id(reply["control"])
-        if not await visible(field):
+        if not await visible(field, interactive=True):
             return False
         if not await field.evaluate("el => el.tagName === 'INPUT' && el.type === 'text'"):
             raise Stop("CONTROL")
@@ -223,18 +280,10 @@ async def observe(page, reply, case, stats):
             raise Stop("NETWORK")
         stats["stage"] = "ACTION"
         await field.fill("Synthetic sample", timeout=4000)
-        if await field.input_value() != "Synthetic sample":
-            return False
+        return await asyncio.wait_for(form_result(traffic, field, marker, stats), timeout=7)
     else:
         stats["stage"] = "VIEW"
-    try:
-        await marker.wait_for(state="visible", timeout=2000)
-    except Exception as exc:
-        from playwright.async_api import TimeoutError as MarkerTimeout
-        if isinstance(exc, MarkerTimeout):
-            return False
-        raise
-    if not await visible(marker, scroll=case != "mobile"):
+    if not await marker_visible(marker, scroll=case != "mobile"):
         return False
     if case == "mobile":
         return await marker.evaluate("""el => {
@@ -302,14 +351,15 @@ async def guarded_observation(context, reply, case, guard, stats):
 
     session.on("Fetch.requestPaused", filter_response)
     await session.send("Fetch.enable", {"patterns": [{"urlPattern": "*", "requestStage": "Response"}]})
-    result = await observe(page, reply, case, stats)
+    traffic = FormTraffic(context) if case == "form" else None
+    result = await observe(page, reply, case, stats, traffic)
     if guard and not stats["bad"]:
         before = stats["stage"]
         stats["stage"] = "FINAL"
         await guard.extension(context)
         await guard.verify("observed")
         stats["stage"] = before
-    if stats["bad"] or not stats["requests"]:
+    if stats["bad"] or not stats["requests"] or (result and traffic and traffic.changed.is_set()):
         raise Stop("NETWORK")
     return result
 

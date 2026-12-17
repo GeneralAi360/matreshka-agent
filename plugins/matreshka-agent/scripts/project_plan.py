@@ -333,10 +333,26 @@ def stamp_checks(state, event):
                 row.pop("candidateRevision", None)
 
 
+def clear_checkpoint(state):
+    # The audit trail lives in rechecks. A summary without provenance must not
+    # keep advertising a withdrawn result as current in either language.
+    state["lastVerifiedCheckpoint"] = None
+    state.pop("lastVerifiedCheckpointEn", None)
+    state.pop("checkpointTasks", None)
+
+
+def release_visual_question(state, row):
+    waiting = state.get("waitingForUser") or {}
+    if (row["reason"] in ("CHOICE", "STALE") and row.get("attempt")
+            and waiting.get("browserAttempt") == row["attempt"]):
+        state["waitingForUser"] = None
+
+
 def reopen_visual(record, state, phase, step):
     """A fresh mandatory attempt withdraws dependent claims immediately."""
     for target in (phase, step, "project"):
         if target in record["results"] and record["results"][target]["status"] == "VERIFIED":
+            clear_checkpoint(state)
             record["rechecks"].append({"target": target, **record["results"].pop(target)})
     state.pop("verifiedRevision", None)
     state.update(verification="PENDING", blindAcceptance="PENDING", deliveryStatus="PENDING")
@@ -354,7 +370,10 @@ def archive_observation(record, row):
 
 def update_visual_revision(record, state, sha):
     if record.get("visualRevision") != sha:
+        if record.get("visualRevision"):
+            clear_checkpoint(state)
         for row in record.get("visual", {}).values():
+            release_visual_question(state, row)
             archive_observation(record, row)
             if row["required"]:
                 reopen_visual(record, state, row["phase"], row["step"])
@@ -594,6 +613,11 @@ def transition(root, state, event, old, retry=False):
             reference(data, event.get("planRef"))
     stamp_checks(state, event)
     if data and data.get("visual") and op != "propose":
+        # Recover projects already saved with an orphaned route prompt.
+        if state.get("waitingForUser"):
+            for row in data["visual"].values():
+                if row["reason"] == "STALE" and row["revision"] != data["visualRevision"]:
+                    release_visual_question(state, row)
         candidate = event.get("candidateRevision") or state.get("verifiedRevision")
         if candidate and candidate != data["visualRevision"]:
             require(data["status"] in ("APPROVED", "REWORK") and SHA.fullmatch(candidate), "frozen browser results")
@@ -623,7 +647,7 @@ def transition(root, state, event, old, retry=False):
             remaining = [row for row in security.get("checks", []) if row["status"] != "PASS"]
             state["security"] = dict(required=0, proved=0, blocked=0, checks=remaining)
             state["tests"] = dict(status="PENDING", passed=0, failed=0, skipped=0)
-        state.pop("lastVerifiedCheckpointEn", None)
+        clear_checkpoint(state)
         state.pop("verifiedRevision", None)
         state["stages"] = [s for s in state["stages"] if s["id"] not in DELIVERY + ("finish", "plan")]
         state["stages"].append({"id": "plan", "status": "ACTIVE", "startedAt": now})
@@ -654,6 +678,9 @@ def transition(root, state, event, old, retry=False):
         if data["comparison"]:
             state.update(verification="PENDING", blindAcceptance="PENDING")
             state.pop("verifiedRevision", None)
+        if (action.get("status") != "VERIFIED" and data.get("visual")
+                and data["results"].get(action.get("target"), {}).get("status") == "VERIFIED"):
+            clear_checkpoint(state)
         result(root, data, action, now, event)
     elif op in POST:
         require(data and data["approval"], "approval required")

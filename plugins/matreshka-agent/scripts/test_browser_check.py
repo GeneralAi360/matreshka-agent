@@ -178,6 +178,42 @@ class Choices(unittest.TestCase):
                 self.assertEqual(history.count(old), 1)
                 self.assertFalse(any(r and r.get("reason") == "STALE" for r in history))
 
+    def test_revision_releases_only_its_own_question(self):
+        args = SimpleNamespace(directory=self.root, task="T1-1", project="shop", plan=self.plan,
+                               run="run1", revision=SHA, case="form", optional=False)
+        attempt = cli.Attempt(args)
+        attempt.update("begin")
+        prompt = plans.current(self.root)["waitingForUser"]
+        self.assertEqual(prompt["browserAttempt"], attempt.nonce)
+        change = dict(tasks=[dict(id="T1-1", status="PENDING")], candidateRevision="b" * 40)
+        plans.send(self.root, **change)
+        plans.sync.sync(self.root)
+        self.assertFalse(plans.current(self.root).get("waitingForUser"))
+        with self.assertRaises(ValueError):
+            attempt.choose(reply("http://127.0.0.1/", "form", "expired"))
+        self.assertEqual(command(self.root, "form", revision="b" * 40),
+                         dict(status="NOT_RUN", reason="NO_ANSWER", requests=0))
+        args.revision = "b" * 40
+        cli.Attempt(args).update("begin")
+        foreign = dict(question="Другой вопрос", browserAttempt="other")
+        plans.send(self.root, **dict(change, candidateRevision="c" * 40, waitingForUser=foreign))
+        plans.sync.sync(self.root)
+        self.assertEqual(plans.current(self.root)["waitingForUser"], foreign)
+        self.assertEqual(command(self.root, "form", revision="c" * 40)["reason"], "SCOPE")
+
+    def test_sync_repairs_previously_orphaned_question(self):
+        args = SimpleNamespace(directory=self.root, task="T1-1", project="shop", plan=self.plan,
+                               run="run1", revision=SHA, case="form", optional=True)
+        attempt = cli.Attempt(args)
+        attempt.update("begin")
+        # Reproduce the stored state of a project saved by the previous controller.
+        with patch.object(pp, "release_visual_question"):
+            plans.send(self.root, tasks=[dict(id="T1-1", status="PENDING")], candidateRevision="b" * 40)
+        self.assertTrue(plans.current(self.root)["waitingForUser"])
+        plans.sync.sync(self.root)
+        self.assertFalse(plans.current(self.root).get("waitingForUser"))
+        self.assertEqual(command(self.root, "mobile", revision="b" * 40)["reason"], "NO_ANSWER")
+
     def test_fresh_response_per_version(self):
         def choose(decision, **kw):
             args = SimpleNamespace(directory=self.root, task="T1-1", project="shop",

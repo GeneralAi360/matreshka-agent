@@ -51,6 +51,31 @@ def local_site(events=None):
 
         def do_GET(self):
             log["via" if self.headers.get("X-Local-Fixture") == "relay" else "direct"] += 1
+            if log["mode"] in ("clear-field", "restore-field"):
+                restore = b"true" if log["mode"] == "restore-field" else b"false"
+                return self.respond(b'<link rel="icon" href="data:,"><input data-testid="field">'
+                    b'<output data-testid="preview" hidden>Result</output><script>'
+                    b"const field=document.querySelector('input'), restore=" + restore + b";"
+                    b"field.oninput=()=>{const value=field.value;if(restore)field.value='';"
+                    b"setTimeout(()=>{field.value=restore?value:'';"
+                    b"document.querySelector('output').hidden=false},930)}</script>")
+            if self.path == "/validate":
+                if log["mode"] == "pending":
+                    release.wait(12)
+                    self.close_connection = True
+                    return
+                release.wait(1.25)
+                if log["mode"] == "disconnect":
+                    self.close_connection = True
+                    return
+                return self.respond(b"done", 503 if log["mode"] == "late-error" else 200)
+            if log["mode"] in ("late-error", "late-ok", "late-hidden", "disconnect", "pending"):
+                keep = b"false" if log["mode"] == "late-hidden" else b"true"
+                return self.respond(b'<link rel="icon" href="data:,"><input data-testid="field">'
+                    b'<output data-testid="preview" hidden>Preliminary</output><script>'
+                    b"document.querySelector('input').oninput=async()=>{"
+                    b"const box=document.querySelector('output');box.hidden=false;"
+                    b"const r=await fetch('/validate');box.hidden=!r.ok||!" + keep + b"}</script>")
             if self.path == "/pause":
                 received.set()
                 release.wait(10)
@@ -74,6 +99,9 @@ def local_site(events=None):
             if self.path == "/unexpected":
                 log["redirected"] += 1
             style = b""
+            if log["mode"] == "noninteractive":
+                style = b'<style>h1,a,input {pointer-events:none}</style>'
+
             if log["mode"] == "transparent":
                 style = b'<style>h1,output,p {opacity:0}</style>'
             if log["mode"] == "ancestor":
@@ -176,6 +204,113 @@ class Browser(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "browser"):
                             pp.require_visual(pp.read(root), SHA)
             self.assertEqual(counters["post"], 0)
+
+    def test_form_waits_for_validation_and_rechecks_marker(self):
+        events = threading.Event(), threading.Event()
+        with tempfile.TemporaryDirectory() as temp, local_site(events) as (url, _, counts):
+            root = Path(temp)
+            approved(root)
+            try:
+                for mode, reason in (("late-error", "NETWORK"), ("disconnect", "NETWORK"),
+                                     ("late-hidden", "INTERFACE"), ("late-ok", "OBSERVED"),
+                                     ("pending", "TIMEOUT")):
+                    counts["mode"] = mode
+                    initial = counts["direct"]
+                    result = command(root, "form", reply(url, "form", mode))
+                    print("validation", mode, result, flush=True)
+                    self.assertEqual(counts["direct"] - initial, 2)
+                    self.assertEqual(result["requests"], 2)
+                    self.assertEqual(result["reason"], reason)
+                    self.assertEqual(result["status"] == "PASS", mode == "late-ok")
+                    record = pp.read(root)
+                    row = record["visual"]["T1-1.form"]
+                    self.assertEqual(row["reason"], reason)
+                    self.assertEqual(row["stage"], "ACTION")
+                    if mode == "late-ok":
+                        pp.require_visual(record, SHA)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "browser"):
+                            pp.require_visual(record, SHA)
+                self.assertEqual(counts["post"], 0)
+            finally:
+                events[1].set()
+
+    def test_field_value_at_marker_time(self):
+        with tempfile.TemporaryDirectory() as temp, local_site() as (url, _, counts):
+            root = Path(temp)
+            approved(root)
+            for mode, expected in (("clear-field", "FAIL"), ("restore-field", "PASS")):
+                counts["mode"] = mode
+                result = command(root, "form", reply(url, "form", mode))
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(result["requests"], 1)
+            self.assertEqual(counts["post"], 0)
+
+    def test_reopen_task_inside_active_phase(self):
+        with tempfile.TemporaryDirectory() as temp, local_site() as (url, _, counts):
+            root = Path(temp)
+            approved(root)
+            plan = pp.read(root)["plan"]
+            plan["steps"][0]["phases"][0]["tasks"].append("T1-2")
+            plan.update(version=2, changes="Две задачи в одной фазе")
+            plans.propose(root, plan)
+            plans.approve(root, "two-tasks")
+            active = dict(op="result", target="P1-1", status="ACTIVE", actual="Проверка экрана")
+            plans.send(root, active, tasks=[dict(id="T1-1", status="ACTIVE")])
+            self.assertEqual(command(root, "mobile", reply(url, "mobile", "first"))["status"], "PASS")
+            original = pp.read(root)["visual"]["T1-1.mobile"]
+            done = dict(id="T1-1", status="VERIFIED")
+            plans.send(root, tasks=[done, dict(id="T1-2", status="ACTIVE")],
+                       lastVerifiedCheckpoint="Старый успех", lastVerifiedCheckpointEn="Previous success")
+            plans.send(root, active, tasks=[dict(id="T1-1", status="ACTIVE")])
+            counts["mode"] = "covered"
+            self.assertEqual(command(root, "mobile", reply(url, "mobile", "covered"))["status"], "FAIL")
+            plans.sync.sync(root)
+            state = plans.current(root)
+            self.assertFalse(state.get("lastVerifiedCheckpoint"))
+            self.assertFalse(state.get("lastVerifiedCheckpointEn"))
+            self.assertIn({"browserObservation": original}, pp.read(root)["rechecks"])
+            counts["mode"] = "ok"
+            self.assertEqual(command(root, "mobile", reply(url, "mobile", "restored"))["status"], "PASS")
+            plans.send(root, tasks=[done], lastVerifiedCheckpoint="Проверено повторно")
+            self.assertEqual(plans.current(root)["lastVerifiedCheckpoint"], "Проверено повторно")
+
+    def test_static_marker_and_reopened_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temp, local_site() as (url, _, counts):
+            root = Path(temp)
+            approved(root)
+            counts["mode"] = "noninteractive"
+            result = command(root, "mobile", reply(url, "mobile", "read-heading"))
+            self.assertEqual(result["status"], "PASS")
+            file = pp.read(root)["visual"]["T1-1.mobile"]["evidence"][0]["file"]
+            marker = "Заголовок подтверждён на первой сборке"
+            task = dict(id="T1-1", status="VERIFIED")
+            plans.send(root, plans.outcome(text=marker, file=Path(file).name), tasks=[task],
+                       lastVerifiedCheckpoint=marker, lastVerifiedCheckpointEn="First build verified")
+            self.assertEqual(plans.current(root)["lastVerifiedCheckpoint"], marker)
+            revision = "b" * 40
+            active = dict(op="result", target="P1-1", status="ACTIVE", actual="Повтор")
+            plans.send(root, active, tasks=[dict(id="T1-1", status="ACTIVE")], candidateRevision=revision)
+            counts["mode"] = "shield"
+            self.assertEqual(command(root, "mobile", reply(url, "mobile", "occluded"), revision)["status"], "FAIL")
+            plans.sync.sync(root)
+            state = plans.current(root)
+            self.assertFalse(state.get("lastVerifiedCheckpoint"))
+            self.assertFalse(state.get("lastVerifiedCheckpointEn"))
+            self.assertIn("Актуального подтверждения пока нет.", plans.sync.render_summary(state))
+            self.assertTrue(any(r.get("actual") == marker for r in pp.read(root)["rechecks"]))
+            counts["mode"] = "ok"
+            self.assertEqual(command(root, "mobile", reply(url, "mobile", "recover"), revision)["status"], "PASS")
+            new = pp.read(root)["visual"]["T1-1.mobile"]["evidence"][0]["file"]
+            plans.send(root, plans.outcome(text="Проверено заново", file=Path(new).name), tasks=[task],
+                       lastVerifiedCheckpoint="Проверено заново", candidateRevision=revision)
+            self.assertEqual(plans.current(root)["lastVerifiedCheckpoint"], "Проверено заново")
+            counts["mode"] = "noninteractive"
+            for case in ("form", "navigation"):
+                separate = root / case
+                approved(separate)
+                self.assertEqual(command(separate, case, reply(url, case, "control-" + case))["status"], "FAIL")
+            self.assertEqual(counts["post"], 0)
 
     def test_failure_stage_and_cancellation(self):
         events = threading.Event(), threading.Event()
