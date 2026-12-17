@@ -307,11 +307,54 @@ SCREEN_ACTIVITY = """(() => {
             return node;
         };
     }
-    const autoplay = Object.getOwnPropertyDescriptor(player, 'autoplay');
-    Object.defineProperty(player, 'autoplay', {...autoplay, set(value) {
-        autoplay.set.call(this, value);
-        watchMedia(this);
-    }});
+    // A detached copy can inherit autoplay without calling play() or
+    // createElement(). Include imported fragments and nested players.
+    // Range builds its own fragments without invoking cloneNode().
+    const copies = [[Node.prototype, 'cloneNode'], [Document.prototype, 'importNode'],
+                    [Range.prototype, 'cloneContents'], [Range.prototype, 'extractContents'],
+                    [Range.prototype, 'createContextualFragment']];
+    for (const [proto, name] of copies) {
+        const copy = proto[name];
+        proto[name] = function(...args) {
+            const node = copy.apply(this, args);
+            watchMedia(node);
+            if (node.querySelectorAll) {
+                for (const child of node.querySelectorAll('audio,video')) watchMedia(child);
+            }
+            return node;
+        };
+    }
+    // Players obtained from markup may first become active when their
+    // source is assigned. Retain the native validation and return value.
+    for (const key of ['autoplay', 'src', 'srcObject']) {
+        const property = Object.getOwnPropertyDescriptor(player, key);
+        if (!property?.set) continue;
+        Object.defineProperty(player, key, {...property, set(value) {
+            property.set.call(this, value);
+            watchMedia(this);
+        }});
+    }
+    // Web Audio uses a separate clock. Waiting for the network, the
+    // context to resume or a call to stop() does not establish completion.
+    // Buffer sources overload start(); other nodes can inherit it.
+    for (const type of [window.AudioScheduledSourceNode, window.AudioBufferSourceNode,
+                        window.OscillatorNode, window.ConstantSourceNode]) {
+        if (!type || !Object.hasOwn(type.prototype, 'start')) continue;
+        const start = type.prototype.start;
+        type.prototype.start = function(...args) {
+            const result = start.apply(this, args);
+            tasks.add(this);
+            mark();
+            const ended = event => {
+                if (!event.isTrusted) return;
+                this.removeEventListener('ended', ended, true);
+                tasks.delete(this);
+                mark();
+            };
+            this.addEventListener('ended', ended, true);
+            return result;
+        };
+    }
     const play = player.play;
     player.play = function(...args) {
         const result = play.apply(this, args);

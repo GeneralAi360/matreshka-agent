@@ -182,6 +182,35 @@ def dynamic_screen():
     background = f"""const v = document.createElement('audio'); v.muted = true;
         v.src = '{sound}'; v.setAttribute('autoplay', '');
         v.onended = () => el.hidden = !el.hidden;"""
+    # The heading looks final until a detached player or a scheduled sound
+    # ends. Only that event starts the second request. No timer drives it.
+    detached = """const holder = document.createElement('div');
+        holder.innerHTML = '<audio autoplay></audio>';"""
+    web_audio = """const ctx = window.lesson = new AudioContext(); ctx.resume();"""
+    buffer = web_audio + """
+        const v = ctx.createBufferSource(); v.buffer = ctx.createBuffer(1, 19200, 8000);
+        v.connect(ctx.destination);"""
+    sounds = {
+        "clone": detached + f"""const v = holder.firstChild.cloneNode(true);
+            v.muted = true; v.src = '{sound}';""",
+        "import": detached + f"""const v = document.importNode(holder, true).firstChild;
+            v.muted = true; v.setAttribute('src', '{sound}');""",
+        "range": detached + f"""const range = document.createRange();
+            range.selectNodeContents(holder);
+            const v = range.cloneContents().querySelector('audio');
+            v.muted = true; v.setAttribute('src', '{sound}');""",
+        "fragment": f"""const range = document.createRange();
+            const v = range.createContextualFragment('<audio autoplay></audio>').firstChild;
+            v.muted = true; v.setAttribute('src', '{sound}');""",
+        "sample": buffer + "v.start();",
+        "loop": buffer + "v.loop = true; v.start();",
+        "idle": buffer,
+        "stop": buffer + "v.loop = true; v.start(); v.stop(ctx.currentTime + 1.8);",
+        "oscillator": web_audio + """const v = ctx.createOscillator();
+            v.start(ctx.currentTime + 1); v.stop(ctx.currentTime + 2);""",
+        "constant": web_audio + """const v = new ConstantSourceNode(ctx);
+            v.start(); v.stop(ctx.currentTime + 2);""",
+    }
     scripts = {
         "ok": "",
         "media-attribute-hide": background,
@@ -361,6 +390,22 @@ def dynamic_screen():
             page = '<meta name="viewport" content="width=device-width"><link rel="icon" href="data:,">'
             if not mobile and self.path == "/":
                 page += '<a data-testid="next" href="/detail">Open</a>'
+                if mode.startswith("audio-"):
+                    _, kind, outcome = mode.split("-")
+                    page += """<script>document.querySelector("a").onclick = ev => {
+                        ev.preventDefault();
+                        history.pushState({}, "", "/detail");
+                        document.body.innerHTML = '<h1 data-testid="detail">Lesson</h1>';
+                        const el = document.querySelector("h1");
+                        fetch("/pending");
+                    """ + sounds[kind] + ("el.hidden = true;" if outcome == "show" else "") + """
+                        window.sound = v;
+                        v.onended = async () => {
+                            const response = await fetch("/second");
+                            await response.text();
+                            el.hidden = !el.hidden;
+                        };
+                    };</script>"""
                 if mode.startswith("link-"):
                     action = {
                         "link-spa": """history.pushState({}, "", a.href);
@@ -521,6 +566,30 @@ class Completion(unittest.TestCase):
                 self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
                 self.submit(root, new, latest)
                 self.assertEqual(pp.read(root)["results"]["P1-1"]["revision"], latest)
+
+    def test_scheduled_audio(self):
+        modes = [(kind, effect, want) for kind in ("clone", "sample", "import", "range", "fragment")
+                 for effect, want in (("hide", "FAIL"), ("show", "PASS"))]
+        modes.extend([("loop", "wait", "NOT_RUN"), ("idle", "stay", "PASS"),
+                      ("stop", "hide", "FAIL"), ("oscillator", "show", "PASS"),
+                      ("constant", "hide", "FAIL")])
+        for kind, effect, want in modes:
+            mode = f"audio-{kind}-{effect}"
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                root = Path(temp)
+                approved(root)
+                verdict, proof = self.verify_screen(root, url, state, "navigation", mode)
+                self.assertEqual(verdict["status"], want)
+                self.assertEqual(state["visits"].count("/second"), int(effect in ("hide", "show")))
+                self.assertEqual(state["completed"], 1 + int(effect in ("hide", "show")))
+                if want == "PASS":
+                    self.submit(root, proof)
+                    self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                else:
+                    with self.assertRaisesRegex(ValueError, "browser"):
+                        self.submit(root, proof)
+                    self.assertNotIn("P1-1", pp.read(root)["results"])
+                    self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
 
     def test_media_result(self):
         for case in ("mobile", "navigation"):
