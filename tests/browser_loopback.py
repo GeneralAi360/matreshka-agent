@@ -388,6 +388,34 @@ def dynamic_screen():
             overlay = f'<div style="{style};background-image:url({resource})"></div>'
         scripts[mode] = f"""document.body.insertAdjacentHTML('beforeend', '{overlay}');"""
 
+    # FileReader supplies application/octet-stream when Blob.type is empty.
+    # GIF frames can play even when the declared media type is unrelated.
+    second = image.index(b'\x21\xf9', 20)
+    previews = {
+        "cover": image,
+        "reveal": image[:19] + bytes.fromhex("21f90409dc0000002c00000000010001000002024c0100")
+                  + image[19:second] + b'\x3b',
+        "still": image[:second] + b'\x3b',
+        "loop": image[:19] + b'\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00' + image[19:],
+    }
+    for effect, data in previews.items():
+        encoded = base64.b64encode(data).decode()
+        for source in ("file", "header", "plain"):
+            mode = f"mime-{source}-{effect}"
+            scripts[mode] = f"""const preview = new Image();
+preview.style.cssText = "{style}";
+document.body.append(preview);
+"""
+            if source == "file":
+                scripts[mode] += f"""const reader = new FileReader();
+reader.onload = () => preview.src = reader.result;
+reader.readAsDataURL(new Blob([Uint8Array.from(atob("{encoded}"), c => c.charCodeAt(0))]));
+"""
+            elif source == "plain":
+                scripts[mode] += f'preview.src = "data:;base64,{encoded}";'
+            else:
+                scripts[mode] += 'preview.src = "/preview";'
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -395,6 +423,14 @@ def dynamic_screen():
         def do_GET(self):
             state["visits"].append(self.path)
             mode = state["mode"]
+            if self.path == "/preview":
+                data = previews[mode.rsplit("-", 1)[1]]
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if self.path == "/image":
                 data = artwork(mode)
                 self.send_response(200)
@@ -628,21 +664,36 @@ class Completion(unittest.TestCase):
             if case == "mobile":
                 modes.extend([("data-show", "PASS"), ("css-show", "PASS"), ("gif-static", "PASS"),
                               ("gif-loop", "NOT_RUN"), ("repeat", "NOT_RUN"), ("long", "NOT_RUN")])
-            for name, want in modes:
-                with self.subTest(case=case, name=name), tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
-                    root = Path(temp)
-                    approved(root)
-                    verdict, proof = self.verify_screen(root, url, state, case, "image-" + name)
-                    self.assertEqual(verdict["status"], want)
-                    self.assertEqual(state["visits"].count("/image"), int(not name.startswith(("data-", "gif-", "input-", "poster-"))))
-                    if want == "PASS":
+            self.check_images(case, "image-", modes)
+
+    def test_image_mime(self):
+        for case in ("mobile", "navigation"):
+            sources = ("file", "header", "plain") if case == "mobile" else ("file", "header")
+            modes = [(src + "-" + effect, expected) for src in sources
+                     for effect, expected in (("cover", "FAIL"), ("reveal", "PASS"),
+                                              ("still", "PASS"), ("loop", "NOT_RUN"))]
+            self.check_images(case, "mime-", modes)
+
+    def check_images(self, case, prefix, modes):
+        for name, want in modes:
+            with self.subTest(case=case, name=name), tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                root = Path(temp)
+                approved(root)
+                verdict, proof = self.verify_screen(root, url, state, case, prefix + name)
+                self.assertEqual(verdict["status"], want)
+                if prefix == "image-":
+                    served = not name.startswith(("data-", "gif-", "input-", "poster-"))
+                    self.assertEqual(state["visits"].count("/image"), int(served))
+                else:
+                    self.assertEqual(state["visits"].count("/preview"), int(name.startswith("header-")))
+                if want == "PASS":
+                    self.submit(root, proof)
+                    self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                else:
+                    with self.assertRaisesRegex(ValueError, "browser"):
                         self.submit(root, proof)
-                        self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
-                    else:
-                        with self.assertRaisesRegex(ValueError, "browser"):
-                            self.submit(root, proof)
-                        self.assertNotIn("P1-1", pp.read(root)["results"])
-                        self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
+                    self.assertNotIn("P1-1", pp.read(root)["results"])
+                    self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
 
     def test_scheduled_audio(self):
         modes = [(kind, effect, want) for kind in ("clone", "sample", "import", "range", "fragment")

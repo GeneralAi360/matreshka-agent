@@ -300,7 +300,7 @@ def _image_span(data, mime):
 def _inline_span(url):
     meta, _, encoded = url.partition(",")
     body = unquote_to_bytes(encoded)
-    if meta.lower().endswith(";base64"):
+    if meta.rsplit(";", 1)[-1].strip().lower() == "base64":
         try:
             body = base64.b64decode(b"".join(body.split()), validate=True)
         except ValueError:
@@ -616,9 +616,13 @@ SCREEN_ACTIVITY = r"""(() => {
         const images = new Set();
         let bytes = 0;
         function add(src) {
-            if (!src || images.has(src)) return;
+            if (!src) return;
+            src = src.trim().replace(/[\t\n\r]/g, '');
+            if (images.has(src)) return;
             if (/^blob:/i.test(src)) throw new Error();
-            if (!/^data:image\//i.test(src)) return;
+            // FileReader may label a playable GIF as application/octet-stream.
+            // Inspect bytes for every inline image, including an absent type.
+            if (!/^data:/i.test(src)) return;
             bytes += src.length;
             if (bytes > 2097152) throw new Error();
             images.add(src);
@@ -730,8 +734,8 @@ class ObservationTraffic:
             if response is None:
                 raise Stop("UNAVAILABLE")
             mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
-            if mime in {"image/jpeg", "image/bmp", "image/x-icon"}:
-                continue
+            # Chromium can play animated bytes despite a static Content-Type.
+            # Keep the same size limits and inspect the original response only.
             if int(response.headers.get("content-length", 0)) > _IMAGE_LIMIT:
                 raise Stop("UNAVAILABLE")
             span = _image_span(await response.body(), mime)
