@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import os
 import re
 import stat
+import xml.etree.ElementTree as ET
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote_to_bytes, urlsplit
 
 LIMIT = 30
 HOME = Path.home() / ".config" / "matreshka" / "browser"
@@ -189,9 +191,126 @@ async def visible(locator, *, scroll=True, interactive=False):
     return exposed and await painted(locator)
 
 
+# Images have their own clocks, invisible to document.getAnimations().
+# Read only already received bytes in memory. Do not replay requests, load
+# referenced documents, evaluate asset scripts or keep the image in a report.
+_IMAGE_LIMIT = 2 * 1024 * 1024
+
+
+def _clock(value):
+    match = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)(ms|s|min|h)?", value.strip())
+    if not match:
+        raise Stop("UNAVAILABLE")
+    scale = {"ms": 1, "s": 1000, "min": 60000, "h": 3600000, None: 1000}
+    return float(match[1]) * scale[match[2]]
+
+
+def _svg_span(data):
+    # Only independent, finite SMIL intervals have a known last frame.
+    # Never infer completion from the first end in a sequence.
+    try:
+        text = data.decode("utf-8-sig")
+        if "\0" in text or re.search(r"<!ENTITY|<!DOCTYPE|<\?xml-stylesheet", text, re.I):
+            raise Stop("UNAVAILABLE")
+        root = ET.fromstring(text)
+    except (UnicodeError, ET.ParseError, ValueError):
+        raise Stop("UNAVAILABLE") from None
+    if root.tag.split("}")[-1] != "svg":
+        raise Stop("UNAVAILABLE")
+    end = 0
+    for node in root.iter():
+        tag = node.tag.split("}")[-1]
+        style = node.text if tag == "style" else node.get("style")
+        if style and re.search(r"animation|transition|@|url\s*\(|\\", style, re.I):
+            raise Stop("UNAVAILABLE")
+        if tag in {"image", "feImage", "foreignObject", "script", "video", "audio"}:
+            raise Stop("UNAVAILABLE")
+        if tag not in {"animate", "animateColor", "animateMotion", "animateTransform", "set"}:
+            continue
+        if any(key in node.attrib for key in ("end", "repeatDur", "min", "max")):
+            raise Stop("UNAVAILABLE")
+        repeat = node.get("repeatCount", "1").strip()
+        if not re.fullmatch(r"\d+(?:\.\d+)?", repeat) or float(repeat) <= 0:
+            raise Stop("UNAVAILABLE")
+        starts = [_clock(t) for t in node.get("begin", "0").split(";")]
+        duration = _clock(node.get("dur", ""))
+        if duration <= 0:
+            raise Stop("UNAVAILABLE")
+        end = max(end, max(starts) + duration * float(repeat))
+    return end
+
+
+def _gif_span(data):
+    # Walk GIF blocks without decompressing pixels. The final frame stays
+    # visible after its onset, so its own hold time only matters on repeats.
+    def skip_blocks(pos):
+        while data[pos]:
+            pos += 1 + data[pos]
+        return pos + 1
+
+    def palette(flags):
+        return (6 << (flags & 7)) if flags & 128 else 0
+
+    try:
+        pos = 13 + palette(data[10])
+        frames, delay, repeats = [], 100, 0
+        while data[pos] != 0x3B:
+            block = data[pos]
+            if block == 0x21:
+                if data[pos + 1] == 0xF9:
+                    if data[pos + 2] != 4:
+                        raise Stop("UNAVAILABLE")
+                    delay = int.from_bytes(data[pos + 4:pos + 6], "little") * 10
+                elif data[pos + 1] == 0xFF:
+                    if data[pos + 3:pos + 14] not in (b"NETSCAPE2.0", b"ANIMEXTS1.0"):
+                        raise Stop("UNAVAILABLE")
+                    if data[pos + 14:pos + 16] != b"\x03\x01":
+                        raise Stop("UNAVAILABLE")
+                    repeats = int.from_bytes(data[pos + 16:pos + 18], "little")
+                    if not repeats:
+                        raise Stop("UNAVAILABLE")
+                pos = skip_blocks(pos + 2)
+            elif block == 0x2C:
+                frames.append(delay if delay >= 20 else 100)
+                delay = 100
+                pos = skip_blocks(pos + 11 + palette(data[pos + 9]))
+            else:
+                raise Stop("UNAVAILABLE")
+        if not frames:
+            raise Stop("UNAVAILABLE")
+        return sum(frames) * repeats + sum(frames[:-1])
+    except IndexError:
+        raise Stop("UNAVAILABLE") from None
+
+
+def _image_span(data, mime):
+    if len(data) > _IMAGE_LIMIT:
+        raise Stop("UNAVAILABLE")
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return _gif_span(data)
+    if mime == "image/svg+xml" or data.lstrip().startswith((b"<", b"\xef\xbb\xbf<")):
+        return _svg_span(data)
+    if (data.startswith(b"\x89PNG") and b"acTL" in data or
+            data[8:12] == b"WEBP" and b"ANIM" in data or
+            data[4:8] == b"ftyp" and b"avis" in data[:128]):
+        raise Stop("UNAVAILABLE")
+    return 0
+
+
+def _inline_span(url):
+    meta, _, encoded = url.partition(",")
+    body = unquote_to_bytes(encoded)
+    if meta.lower().endswith(";base64"):
+        try:
+            body = base64.b64decode(b"".join(body.split()), validate=True)
+        except ValueError:
+            raise Stop("UNAVAILABLE") from None
+    return _image_span(body, meta[5:].split(";")[0].lower())
+
+
 # These hooks only run in the new test page. Keep native clocks, callback
 # arguments, cancellation and return values. Do not collect document content.
-SCREEN_ACTIVITY = """(() => {
+SCREEN_ACTIVITY = r"""(() => {
     const nextFrame = window.requestAnimationFrame.bind(window);
     let version = 0, changed = performance.now(), failed = false;
     const mark = () => { version++; changed = performance.now(); };
@@ -399,6 +518,8 @@ SCREEN_ACTIVITY = """(() => {
     function watch(root) {
         if (roots.has(root)) return;
         roots.add(root);
+        root.addEventListener('load', mark, true);
+        root.addEventListener('scroll', mark, true);
         mutations.observe(root, {subtree:true, childList:true, attributes:true, characterData:true});
         for (const event of ['beginEvent', 'repeatEvent', 'endEvent'])
             root.addEventListener(event, svgEvent, true);
@@ -488,6 +609,64 @@ SCREEN_ACTIVITY = """(() => {
         }
         return stamp;
     }
+    // data: images have no network event. Include selected sources and
+    // CSS layers, including those in watched components and nested frames.
+    // Opaque blob images cannot establish a confirmed final frame.
+    Object.defineProperty(window, '__maImages', {value: () => {
+        const images = new Set();
+        let bytes = 0;
+        function add(src) {
+            if (!src || images.has(src)) return;
+            if (/^blob:/i.test(src)) throw new Error();
+            if (!/^data:image\//i.test(src)) return;
+            bytes += src.length;
+            if (bytes > 2097152) throw new Error();
+            images.add(src);
+        }
+        function styles(s) {
+            for (const value of [s.backgroundImage, s.maskImage, s.borderImageSource,
+                                 s.listStyleImage, s.content]) {
+                if (!value || !value.includes('url(')) continue;
+                for (const m of value.matchAll(/url\("([^"]*)"\)/g)) add(m[1]);
+            }
+        }
+        try {
+            for (const root of roots) {
+                if (!root.isConnected) continue;
+                for (const node of root.querySelectorAll('*')) {
+                    if (node instanceof HTMLImageElement) add(node.currentSrc);
+                    if (node instanceof HTMLInputElement && node.type === 'image') add(node.src);
+                    if (node instanceof HTMLVideoElement) add(node.poster);
+                    if (node instanceof SVGImageElement || node instanceof SVGFEImageElement)
+                        add(node.href.baseVal);
+                    styles(getComputedStyle(node));
+                    for (const pseudo of ['::before','::after']) {
+                        const s = getComputedStyle(node, pseudo);
+                        if (s.content !== 'none' && s.content !== 'normal') styles(s);
+                    }
+                }
+            }
+            for (let i = 0; i < window.length; i++) {
+                for (const src of window.frames[i].__maImages()) add(src);
+            }
+            return [...images];
+        } catch { return null; }
+    }});
+    // Measure the declared playback span in visible browser frames,
+    // starting only after load and layout. A change invalidates the
+    // sample. This barrier alone can never accept a marker.
+    Object.defineProperty(window, '__maImageFrames', {value: (ms, version) =>
+        new Promise(resolve => {
+            let start;
+            function tick(time) {
+                if (document.visibilityState !== 'visible' || sample() !== version) return resolve(false);
+                start ??= time;
+                if (time - start < ms) nextFrame(tick);
+                else nextFrame(() => resolve(sample() === version));
+            }
+            nextFrame(tick);
+        })
+    });
     // The observer's own frame must not look like application activity.
     Object.defineProperty(window, '__maScreenState', {value: wait => {
         if (!wait) return sample();
@@ -509,6 +688,8 @@ class ObservationTraffic:
     def __init__(self, context):
         self.pending = set()
         self.workers = set()
+        self.images = []
+        self.last_frame = 0
         self.completed = 0
         self.destination = self.version = None
         self.navigation_pending = False
@@ -537,8 +718,28 @@ class ObservationTraffic:
     def finished(self, request):
         if request in self.pending:
             self.pending.remove(request)
+            if self.destination and request.resource_type == "image":
+                self.images.append(request)
             self.completed += 1
         self.changed.set()
+
+    async def image_span(self, page):
+        while self.images:
+            request = self.images.pop()
+            response = await request.response()
+            if response is None:
+                raise Stop("UNAVAILABLE")
+            mime = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            if mime in {"image/jpeg", "image/bmp", "image/x-icon"}:
+                continue
+            if int(response.headers.get("content-length", 0)) > _IMAGE_LIMIT:
+                raise Stop("UNAVAILABLE")
+            span = _image_span(await response.body(), mime)
+            self.last_frame = max(self.last_frame, span)
+        inline = await page.evaluate("() => window.__maImages()")
+        if inline is None:
+            raise Stop("UNAVAILABLE")
+        return max(self.last_frame, max((_inline_span(url) for url in inline), default=0))
 
     async def settle(self, stats):
         # A quiet interval alone is insufficient while a response is outstanding.
@@ -619,6 +820,11 @@ async def stable_screen(page, traffic, stats):
             raise Stop("UNAVAILABLE")
         if version is not None and not traffic.changed.is_set():
             if await watch_closed_trees(traffic.session):
+                continue
+            span = await traffic.image_span(page)
+            if span > 7000:
+                raise Stop("UNAVAILABLE")
+            if span and not await page.evaluate("args => window.__maImageFrames(...args)", [span, version]):
                 continue
             if not traffic.changed.is_set() and await page.evaluate("() => window.__maScreenState()") == version:
                 return version

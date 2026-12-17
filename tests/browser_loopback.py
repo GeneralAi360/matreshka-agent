@@ -344,6 +344,50 @@ def dynamic_screen():
                 'h1 {visibility:hidden; animation:show .1s 3s forwards}'; inner.append(css);""",
     })
 
+    # Image resources have independent playback timelines outside the DOM.
+    def artwork(mode):
+        begin = "2.1s" if mode != "image-long" else "12s"
+        node = (f'<animate attributeName="opacity" values="0;1" begin="{begin}" '
+                'dur="0.15s" fill="freeze"/>')
+        if mode == "image-repeat":
+            node = node.replace('begin="2.1s"', 'begin="0s" repeatCount="indefinite"')
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="390" height="100">'
+               '<rect width="390" height="100" fill="white" opacity="0">' + node + '</rect></svg>')
+        if mode.endswith("-show"):
+            svg = svg.replace('opacity="0"', 'opacity="1"').replace('0;1', '1;0')
+        if mode == "image-static":
+            svg = svg.replace(node, "")
+        return svg.encode()
+
+    # A single-play GIF. Frame 1 is transparent, frame 2 is white.
+    image = bytes.fromhex(
+        "47494638396101000100800000000000ffffff"
+        "21f90401dc0000002c0000000001000100000202440100"
+        "21f90400e80300002c00000000010001000002024c01003b")
+    for name in ("svg-hide", "svg-show", "static", "repeat", "long", "css-hide",
+                 "css-show", "data-hide", "data-show", "gif-hide", "gif-static", "gif-loop",
+                 "input-hide", "input-show", "poster-hide", "poster-show", "gif-input"):
+        mode = "image-" + name
+        resource = "/image"
+        if name.startswith(("data", "input", "poster")):
+            resource = "data:image/svg+xml;base64," + base64.b64encode(artwork(mode)).decode()
+        if name.startswith("gif"):
+            data = image
+            if name == "gif-static":
+                data = data[:data.index(b'\x21\xf9', 20)] + b'\x3b'
+            if name == "gif-loop":
+                data = data[:19] + b'\x21\xff\x0bNETSCAPE2.0\x03\x01\x00\x00\x00' + data[19:]
+            resource = "data:image/gif;base64," + base64.b64encode(data).decode()
+        style = "position:fixed;inset:0;width:390px;height:100px;pointer-events:none"
+        overlay = f'<img alt="" style="{style}" src="{resource}">'
+        if name.startswith("input") or name == "gif-input":
+            overlay = f'<input type="image" alt="" style="{style};padding:0;border:0" src="{resource}">'
+        if name.startswith("poster"):
+            overlay = f'<video poster="{resource}" style="{style};object-fit:fill"></video>'
+        if name.startswith("css"):
+            overlay = f'<div style="{style};background-image:url({resource})"></div>'
+        scripts[mode] = f"""document.body.insertAdjacentHTML('beforeend', '{overlay}');"""
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -351,6 +395,14 @@ def dynamic_screen():
         def do_GET(self):
             state["visits"].append(self.path)
             mode = state["mode"]
+            if self.path == "/image":
+                data = artwork(mode)
+                self.send_response(200)
+                self.send_header("Content-Type", "image/svg+xml")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if self.path == "/elsewhere":
                 self.send_error(404)
                 return
@@ -566,6 +618,31 @@ class Completion(unittest.TestCase):
                 self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
                 self.submit(root, new, latest)
                 self.assertEqual(pp.read(root)["results"]["P1-1"]["revision"], latest)
+
+    def test_image_timeline(self):
+        for case in ("mobile", "navigation"):
+            modes = [("svg-hide", "FAIL"), ("svg-show", "PASS"), ("css-hide", "FAIL"),
+                     ("data-hide", "FAIL"), ("gif-hide", "FAIL"), ("static", "PASS"),
+                     ("input-hide", "FAIL"), ("input-show", "PASS"), ("gif-input", "FAIL"),
+                     ("poster-hide", "FAIL"), ("poster-show", "PASS")]
+            if case == "mobile":
+                modes.extend([("data-show", "PASS"), ("css-show", "PASS"), ("gif-static", "PASS"),
+                              ("gif-loop", "NOT_RUN"), ("repeat", "NOT_RUN"), ("long", "NOT_RUN")])
+            for name, want in modes:
+                with self.subTest(case=case, name=name), tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                    root = Path(temp)
+                    approved(root)
+                    verdict, proof = self.verify_screen(root, url, state, case, "image-" + name)
+                    self.assertEqual(verdict["status"], want)
+                    self.assertEqual(state["visits"].count("/image"), int(not name.startswith(("data-", "gif-", "input-", "poster-"))))
+                    if want == "PASS":
+                        self.submit(root, proof)
+                        self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "browser"):
+                            self.submit(root, proof)
+                        self.assertNotIn("P1-1", pp.read(root)["results"])
+                        self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
 
     def test_scheduled_audio(self):
         modes = [(kind, effect, want) for kind in ("clone", "sample", "import", "range", "fragment")
