@@ -124,7 +124,49 @@ class Guard:
             self.writer.close()
 
 
-async def painted(locator):
+async def marker_area(session, before, hidden):
+    """Require a visible footprint, not an isolated antialiased edge pixel."""
+    # Use Chromium's PNG decoder in an isolated world on the new test tab.
+    # No page scripts, DOM writes, extra requests or on-disk screenshots.
+    frame = (await session.send("Page.getFrameTree"))["frameTree"]["frame"]["id"]
+    world = await session.send("Page.createIsolatedWorld", {"frameId": frame})
+    result = await session.send("Runtime.callFunctionOn", {
+        "executionContextId": world["executionContextId"],
+        "arguments": [{"value": base64.b64encode(png).decode("ascii")} for png in (before, hidden)],
+        "returnByValue": True, "awaitPromise": True,
+        "functionDeclaration": """async function(before, hidden) {
+            async function decode(value) {
+                const bytes = Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+                const image = await createImageBitmap(new Blob([bytes], {type: 'image/png'}));
+                const {width, height} = image;
+                const ctx = new OffscreenCanvas(width, height).getContext('2d');
+                ctx.drawImage(image, 0, 0);
+                image.close();
+                const rgba = ctx.getImageData(0, 0, width, height).data;
+                return {width, height, pixels: new Uint32Array(rgba.buffer)};
+            }
+            const a = await decode(before), b = await decode(hidden);
+            if (a.width !== b.width || a.height !== b.height) return null;
+            let column, row, across = a.width === 1, down = a.height === 1;
+            for (let i = 0; i < a.pixels.length; ++i) {
+                if (a.pixels[i] === b.pixels[i]) continue;
+                const x = i % a.width, y = Math.floor(i / a.width);
+                column ??= x;
+                row ??= y;
+                across ||= column !== x;
+                down ||= row !== y;
+                if (across && down) return true;
+            }
+            return false;
+        }""",
+    })
+    value = result.get("result", {}).get("value")
+    if not isinstance(value, bool):
+        raise Stop("UNAVAILABLE")
+    return value
+
+
+async def painted(locator, session=None):
     """Does this marker change the rendered viewport? Keep clipped PNGs in memory only."""
     page = locator.page
     box = await locator.bounding_box()
@@ -159,10 +201,12 @@ async def painted(locator):
         await mask.dispose()
     if before != await frame() or box != await locator.bounding_box():
         raise Stop("UNAVAILABLE")
-    return before != hidden
+    if before == hidden:
+        return False
+    return session is None or await marker_area(session, before, hidden)
 
 
-async def visible(locator, *, scroll=True, interactive=False):
+async def visible(locator, *, scroll=True, interactive=False, session=None):
     """Require an exposed, painted box. Playwright's 'visible' includes opacity:0."""
     if not await locator.is_visible():
         return False
@@ -188,7 +232,7 @@ async def visible(locator, *, scroll=True, interactive=False):
             }));
         });
     }""", interactive)
-    return exposed and await painted(locator)
+    return exposed and await painted(locator, session)
 
 
 # Images have their own clocks, invisible to document.getAnimations().
@@ -525,6 +569,9 @@ SCREEN_ACTIVITY = r"""(() => {
         roots.add(root);
         root.addEventListener('load', mark, true);
         root.addEventListener('scroll', mark, true);
+        // Opening a popover need not mutate an attribute in the DOM.
+        for (const event of ['beforetoggle', 'toggle', 'close', 'fullscreenchange'])
+            root.addEventListener(event, mark, true);
         mutations.observe(root, {subtree:true, childList:true, attributes:true, characterData:true});
         for (const event of ['beginEvent', 'repeatEvent', 'endEvent'])
             root.addEventListener(event, svgEvent, true);
@@ -619,6 +666,19 @@ SCREEN_ACTIVITY = r"""(() => {
     // Opaque blob images cannot establish a confirmed final frame.
     Object.defineProperty(window, '__maImages', {value: () => {
         const images = new Set();
+        // display:none on a dismissed host suppresses its own background,
+        // generated styles and descendants. A shared URL can still be
+        // active elsewhere. Do not infer visibility from a tag or class.
+        const display = new WeakMap();
+        function displayed(node) {
+            if (!node) return true;
+            if (!display.has(node)) {
+                const host = node.parentNode?.nodeType === 11 ? node.parentNode.host : null;
+                const parent = node.assignedSlot || node.parentElement || host;
+                display.set(node, getComputedStyle(node).display !== 'none' && displayed(parent));
+            }
+            return display.get(node);
+        }
         let bytes = 0;
         function add(src) {
             if (!src) return;
@@ -627,7 +687,14 @@ SCREEN_ACTIVITY = r"""(() => {
             if (/^blob:/i.test(src)) throw new Error();
             // FileReader may label a playable GIF as application/octet-stream.
             // Inspect bytes for every inline image, including an absent type.
-            if (!/^data:/i.test(src)) return;
+            if (!/^data:/i.test(src)) {
+                const url = new URL(src, document.baseURI);
+                if (url.protocol === 'http:' || url.protocol === 'https:') {
+                    url.hash = '';
+                    images.add(url.href);
+                }
+                return;
+            }
             bytes += src.length;
             if (bytes > 2097152) throw new Error();
             images.add(src);
@@ -643,6 +710,7 @@ SCREEN_ACTIVITY = r"""(() => {
             for (const root of roots) {
                 if (!root.isConnected) continue;
                 for (const node of root.querySelectorAll('*')) {
+                    if (!displayed(node)) continue;
                     const tag = node.localName;
                     if (node.namespaceURI === htmlNS) {
                         if (tag === 'img') add(node.currentSrc);
@@ -654,7 +722,22 @@ SCREEN_ACTIVITY = r"""(() => {
                     } else if (node.namespaceURI === svgNS && (tag === 'image' || tag === 'feImage')) {
                         add(node.href.baseVal);
                     }
-                    styles(getComputedStyle(node));
+                    const style = getComputedStyle(node);
+                    styles(style);
+                    // Generated layers can paint with content:normal. Query
+                    // the active host, not cached URLs from dismissed layers.
+                    if (node.matches(':modal, :popover-open, :fullscreen'))
+                        styles(getComputedStyle(node, '::backdrop'));
+                    if (style.display.includes('list-item'))
+                        styles(getComputedStyle(node, '::marker'));
+                    if (tag === 'input' && node.type === 'file')
+                        styles(getComputedStyle(node, '::file-selector-button'));
+                    if ((tag === 'input' || tag === 'textarea') && node.matches(':placeholder-shown'))
+                        styles(getComputedStyle(node, '::placeholder'));
+                    // Chromium also paints these on table cells and other
+                    // block containers. Let it resolve the generated styles.
+                    styles(getComputedStyle(node, '::first-letter'));
+                    styles(getComputedStyle(node, '::first-line'));
                     for (const pseudo of ['::before','::after']) {
                         const s = getComputedStyle(node, pseudo);
                         if (s.content !== 'none' && s.content !== 'normal') styles(s);
@@ -662,7 +745,10 @@ SCREEN_ACTIVITY = r"""(() => {
                 }
             }
             for (let i = 0; i < window.length; i++) {
-                for (const src of window.frames[i].__maImages()) add(src);
+                const frame = window.frames[i];
+                if (displayed(frame.frameElement)) {
+                    for (const src of frame.__maImages()) add(src);
+                }
             }
             return [...images];
         } catch { return null; }
@@ -704,7 +790,8 @@ class ObservationTraffic:
         self.pending = set()
         self.workers = set()
         self.images = []
-        self.last_frame = 0
+        self.image_spans = {}
+        self.sources = set()
         self.completed = 0
         self.destination = self.version = None
         self.navigation_pending = False
@@ -738,9 +825,25 @@ class ObservationTraffic:
             self.completed += 1
         self.changed.set()
 
+    @staticmethod
+    async def active_sources(page):
+        urls = await page.evaluate("() => window.__maImages()")
+        if urls is None:
+            raise Stop("UNAVAILABLE")
+        return set(urls)
+
     async def image_span(self, page):
-        while self.images:
-            request = self.images.pop()
+        # A dismissed backdrop remains in the browser's resource history.
+        # Match the current layers on every sample. Keep the response and
+        # its original completion count even if its source is no longer used.
+        self.sources = await self.active_sources(page)
+        duration = max((_inline_span(url) for url in self.sources if url[:5].lower() == "data:"), default=0)
+        for request in self.images:
+            if request.url.partition("#")[0] not in self.sources:
+                continue
+            if request in self.image_spans:
+                duration = max(duration, self.image_spans[request])
+                continue
             # Without a type attribute, Chromium may render the image as
             # a nested document. Use the browser's resolved content type
             # even when the HTTP header is missing. Never read HTML bodies.
@@ -761,11 +864,9 @@ class ObservationTraffic:
             if int(response.headers.get("content-length", 0)) > _IMAGE_LIMIT:
                 raise Stop("UNAVAILABLE")
             span = _image_span(await response.body(), mime)
-            self.last_frame = max(self.last_frame, span)
-        inline = await page.evaluate("() => window.__maImages()")
-        if inline is None:
-            raise Stop("UNAVAILABLE")
-        return max(self.last_frame, max((_inline_span(url) for url in inline), default=0))
+            self.image_spans[request] = span
+            duration = max(duration, span)
+        return duration
 
     async def settle(self, stats):
         # A quiet interval alone is insufficient while a response is outstanding.
@@ -793,7 +894,7 @@ async def form_result(traffic, field, marker, stats):
             return value == "Synthetic sample" and seen
 
 
-async def marker_visible(marker, *, scroll=True):
+async def marker_visible(marker, *, scroll=True, session=None):
     try:
         await marker.wait_for(state="visible", timeout=2000)
     except Exception as exc:
@@ -801,7 +902,7 @@ async def marker_visible(marker, *, scroll=True):
         if isinstance(exc, MarkerTimeout):
             return False
         raise
-    return await visible(marker, scroll=scroll)
+    return await visible(marker, scroll=scroll, session=session)
 
 
 async def watch_closed_trees(session):
@@ -861,7 +962,7 @@ async def screen_result(page, marker, traffic, case, stats):
         version = await stable_screen(page, traffic, stats)
         if page.url != traffic.destination:
             raise Stop("CONTROL")
-        seen = await marker_visible(marker, scroll=case != "mobile")
+        seen = await marker_visible(marker, scroll=case != "mobile", session=traffic.session)
         if seen and case == "mobile":
             seen = await marker.evaluate("""el => {
                 const r=el.getBoundingClientRect();
@@ -871,7 +972,8 @@ async def screen_result(page, marker, traffic, case, stats):
             }""")
         # A new request or DOM change while checking the pixels invalidates the
         # entire sample, even if a preliminary heading was already visible.
-        if await page.evaluate("() => window.__maScreenState()") == version and not traffic.changed.is_set():
+        if (await traffic.active_sources(page) == traffic.sources and
+                await page.evaluate("() => window.__maScreenState()") == version and not traffic.changed.is_set()):
             traffic.version = version
             return seen
 
@@ -1020,6 +1122,8 @@ async def guarded_observation(context, reply, case, guard, stats):
         await guard.verify("observed")
         stats["stage"] = before
     if result and traffic.destination:
+        if await traffic.active_sources(page) != traffic.sources:
+            raise Stop("UNAVAILABLE")
         version = await page.evaluate("() => window.__maScreenState()")
         if page.url != traffic.destination or version is None or version != traffic.version:
             raise Stop("UNAVAILABLE")

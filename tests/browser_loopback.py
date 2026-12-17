@@ -445,6 +445,57 @@ document.body.append(frame);"""
 
     for effect, data in previews.items():
         encoded = base64.b64encode(data).decode()
+        for layer, action in (("dialog", "layer.showModal();"), ("popover", "layer.showPopover();"),
+                              ("closed", ""),
+                              ("dismissed", "layer.showModal(); requestAnimationFrame(() => layer.close());")):
+            tag = "aside" if layer == "popover" else "dialog"
+            scripts[f"layer-{layer}-{effect}"] = f"""
+const css = document.createElement("style");
+css.textContent = '{tag}::backdrop {{ {style}; background:transparent url("data:image/gif;base64,{encoded}") 0 0 / 100% 100% no-repeat }}';
+document.head.append(css);
+const layer = document.createElement("{tag}");
+if ("{tag}" === "aside") layer.popover = "manual";
+layer.textContent = "Panel";
+document.body.append(layer);
+{action}"""
+            if layer in ("dialog", "popover"):
+                close = "close" if layer == "dialog" else "hidePopover"
+                network = scripts[f"layer-{layer}-{effect}"].replace(
+                    f"data:image/gif;base64,{encoded}", "/preview")
+                scripts[f"layer-header-{layer}-{effect}"] = network
+                scripts[f"layer-header-dismiss-{layer}-{effect}"] = (
+                    network + f"setTimeout(() => layer.{close}(), 620);")
+                if effect == "loop":
+                    inline = scripts[f"layer-{layer}-loop"]
+                    for where, selector in (("host", tag), ("line", tag + "::first-line"),
+                                            ("child", tag + " span")):
+                        source = inline.replace(tag + "::backdrop", selector).replace(
+                            'layer.textContent = "Panel";', 'layer.innerHTML = "<span>Panel</span>";')
+                        dismissed = source + f"setTimeout(() => layer.{close}(), 620);"
+                        scripts[f"layer-{where}-{layer}-loop"] = dismissed
+                        if where != "line":
+                            scripts[f"layer-header-{where}-{layer}-loop"] = dismissed.replace(
+                                f"data:image/gif;base64,{encoded}", "/preview")
+                    scripts[f"layer-header-shared-{layer}-loop"] = (
+                        scripts[f"layer-header-dismiss-{layer}-loop"]
+                        + 'document.body.style.backgroundImage = \'url("/preview")\';')
+        if effect in ("cover", "reveal"):
+            line = base64.b64encode(full_size_gif(effect)).decode()
+            scripts["layer-cell-" + effect] = f"""
+const css = document.createElement("style");
+css.textContent = 'td::first-line {{background:transparent url("data:image/gif;base64,{line}") no-repeat}}';
+document.head.append(css);
+const table = document.createElement("table");
+table.style.cssText = "position:fixed;left:0;top:0;width:316px;height:64px;border-spacing:0;pointer-events:none";
+const cell = table.insertRow().insertCell();
+cell.style.cssText = "padding:0;font:46px/64px monospace;color:transparent;white-space:nowrap";
+cell.textContent = "XXXXXXXXXXX";
+document.body.append(table);"""
+            scripts["layer-edge-" + effect] = (scripts["layer-cell-" + effect] + """
+document.body.style.margin = "0";
+el.style.cssText = "margin:0;font:32px sans-serif;color:#181818;pointer-events:none";
+el.textContent = "\\u0423\\u0440\\u043e\\u043a \\u043c\\u0443\\u0437\\u044b\\u043a\\u0438";
+cell.style.removeProperty("padding");""")
         for tag, attr in (("object", "data"), ("embed", "src")):
             for kind, value in (("typed", f"data:image/gif;base64,{encoded}"),
                                 ("plain", f"data:;base64,{encoded}"), ("header", "/preview")):
@@ -486,7 +537,7 @@ reader.readAsDataURL(new Blob([Uint8Array.from(atob("{encoded}"), c => c.charCod
                 effect = mode.rsplit("-", 1)[1]
                 data = full_size_gif(effect) if "-document-" in mode else previews[effect]
                 self.send_response(200)
-                self.send_header("Content-Type", "image/gif" if mode.startswith("embedded-") else "image/jpeg")
+                self.send_header("Content-Type", "image/gif" if mode.startswith(("embedded-", "layer-")) else "image/jpeg")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -755,6 +806,36 @@ class Completion(unittest.TestCase):
             modes.extend([("moved-player", "PASS"), ("moved-loop", "NOT_RUN"),
                           ("moved-svg", "FAIL"), ("moved-img", "FAIL")])
             self.check_images(case, "embedded-", modes)
+
+    def test_backdrop_images(self):
+        for case in ("mobile", "navigation"):
+            modes = [(layer + "-" + effect, want) for layer in ("dialog", "popover")
+                     for effect, want in (("cover", "FAIL"), ("reveal", "PASS"),
+                                          ("still", "PASS"), ("loop", "NOT_RUN"))]
+            modes.extend([("closed-loop", "PASS"), ("dismissed-loop", "PASS")])
+            self.check_images(case, "layer-", modes)
+
+    def test_edge_pixels(self):
+        for case in ("mobile", "navigation"):
+            self.check_images(case, "layer-", [("edge-cover", "FAIL"), ("edge-reveal", "PASS")])
+
+    def test_inactive_layers(self):
+        for case in ("mobile", "navigation"):
+            modes = [(prefix + tag + "-loop", "PASS")
+                     for tag in ("dialog", "popover")
+                     for prefix in ("line-", "host-", "header-host-", "child-", "header-child-")]
+            self.check_images(case, "layer-", modes)
+
+    def test_active_image_sources(self):
+        for case in ("mobile", "navigation"):
+            modes = [("cell-cover", "FAIL"), ("cell-reveal", "PASS")]
+            for tag in ("dialog", "popover"):
+                modes.extend([("header-" + tag + "-loop", "NOT_RUN"),
+                              ("header-dismiss-" + tag + "-loop", "PASS"),
+                              ("header-shared-" + tag + "-loop", "NOT_RUN"),
+                              ("header-" + tag + "-cover", "FAIL"),
+                              ("header-" + tag + "-reveal", "PASS")])
+            self.check_images(case, "layer-", modes)
 
     def check_images(self, case, prefix, modes):
         for name, want in modes:
