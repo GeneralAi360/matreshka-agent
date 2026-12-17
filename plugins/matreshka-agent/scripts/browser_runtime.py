@@ -255,18 +255,112 @@ SCREEN_ACTIVITY = """(() => {
             return job;
         };
     }
-    new MutationObserver(mark).observe(document, {
-        subtree:true, childList:true, attributes:true, characterData:true
+    // An animation can drive an onfinish callback without a connected
+    // target. Neither document nor ShadowRoot lists such a timeline.
+    const effects = new Set();
+    function track(animation) {
+        effects.add(animation);
+        animation.addEventListener('finish', mark);
+        return animation;
+    }
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function(...args) {
+        return track(animate.apply(this, args));
+    };
+    window.Animation = new Proxy(window.Animation, {
+        construct(target, args, ctor) {
+            return track(Reflect.construct(target, args, ctor));
+        }
     });
+    const playing = a => a.pending || a.playState === 'running';
+    // A document's mutation observer, selectors and getAnimations() do
+    // not cross shadow boundaries. Watch each tree, including nested hosts
+    // and components whose animation moves a different element on screen.
+    const internals = new Map();
+    const attachState = HTMLElement.prototype.attachInternals;
+    if (attachState) HTMLElement.prototype.attachInternals = function(...args) {
+        const state = attachState.apply(this, args);
+        internals.set(this, state);
+        mark();
+        return state;
+    };
+    // SVG SMIL has a separate timeline. A future start, a repeat or a
+    // paused clock is not evidence of completion. Require a real endEvent.
+    const svgDone = new WeakSet();
+    function svgEvent(event) {
+        if (!event.isTrusted) return;
+        if (event.type === 'endEvent') svgDone.add(event.target);
+        else svgDone.delete(event.target);
+        mark();
+    }
+    const roots = new Set();
+    const mutations = new MutationObserver(mark);
+    function watch(root) {
+        if (roots.has(root)) return;
+        roots.add(root);
+        mutations.observe(root, {subtree:true, childList:true, attributes:true, characterData:true});
+        for (const event of ['beginEvent', 'repeatEvent', 'endEvent'])
+            root.addEventListener(event, svgEvent, true);
+        for (const event of ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'])
+            root.addEventListener(event, mark, true);
+        mark();
+    }
+    watch(document);
+    const attach = Element.prototype.attachShadow;
+    Element.prototype.attachShadow = function(...args) {
+        const root = attach.apply(this, args);
+        watch(root);
+        return root;
+    };
+    // Declarative roots are created by the parser, without attachShadow.
+    // Discover them only after a change, not on every animation frame.
+    let scanned = -1;
+    function busy() {
+        if (scanned !== version) {
+            const before = version;
+            for (const root of roots) {
+                if (!root.isConnected) continue;
+                for (const element of root.querySelectorAll('*'))
+                    if (element.shadowRoot) watch(element.shadowRoot);
+            }
+            scanned = version;
+            if (before !== version) return true;
+        }
+        for (const [host, state] of internals) {
+            // An explicit attribute overrides the custom element's default.
+            if (host.isConnected && !host.hasAttribute('aria-busy') &&
+                state.ariaBusy?.toLowerCase() === 'true') return true;
+        }
+        for (const effect of effects) {
+            if (playing(effect)) return true;
+        }
+        for (const root of roots) {
+            if (!root.isConnected) continue;
+            if (root.querySelector('[aria-busy="true" i],meta[http-equiv="refresh" i]') ||
+                root.getAnimations().some(playing)) return true;
+            for (const node of root.querySelectorAll('animate,animateTransform,animateMotion,set')) {
+                if (!(node instanceof SVGAnimationElement)) continue;
+                if (!svgDone.has(node)) return true;
+                // Chromium returns the current or *next* interval, including
+                // beginElementAt() and changes made by an endEvent listener.
+                // Only a finished timeline with no interval can settle.
+                try {
+                    node.getStartTime();
+                    return true;
+                } catch (error) {
+                    if (error.name !== 'InvalidStateError') return true;
+                }
+            }
+        }
+        return false;
+    }
     addEventListener('load', mark, {once:true});
     function sample() {
         // false means unobservable, null means still in progress.
         if (failed) return false;
         if (document.readyState !== 'complete' || timers.size || frames.size ||
-            idle.size || tasks.size || performance.now() - changed < 500 ||
-            document.fonts.status === 'loading' ||
-            document.querySelector('[aria-busy="true"],meta[http-equiv="refresh" i]') ||
-            document.getAnimations().some(a => a.playState === 'running')) return null;
+            idle.size || tasks.size || document.fonts.status === 'loading' ||
+            performance.now() - changed < 500 || busy()) return null;
         // A same-origin child can schedule a change in its parent. A frame
         // without an accessible observer cannot establish a stable sample.
         let stamp = String(version);

@@ -194,6 +194,71 @@ def dynamic_screen():
         "offset": "el.style.transform = 'translateX(-900px)'",
     }
 
+    # Styles and mutations in a component are not part of its owner's
+    # Document.getAnimations() or MutationObserver subtree.
+    component = """
+        const host = document.createElement("catalog-card");
+        el.replaceWith(host);
+        const root = host.attachShadow({mode:'open'});
+        root.innerHTML = '<section><div></div><item-card></item-card></section>';
+        const inner = root.querySelector('item-card').attachShadow({mode:'open'});
+        inner.append(el);
+        const css = document.createElement('style');
+        css.textContent = '@keyframes hide { to {visibility:hidden} }' +
+                          'h1, section {animation:hide .1s 1.8s forwards}';
+    """
+    svg_event = component + """
+        const box = document.createElement('div');
+        box.innerHTML = '<svg height="10" width="10"><circle cx="5" cy="5" r="3">' +
+            '<animate attributeName="opacity" from=".2" to="1" begin=".8s" ' +
+            'dur="1.1s" repeatCount="2" fill="freeze"/></circle></svg>';
+        box.querySelector('animate').addEventListener('endEvent', () => el.hidden = !el.hidden);
+        root.append(box);
+    """
+    restart = component + """
+        const box = document.createElement('div');
+        box.innerHTML = '<svg height="10" width="10"><circle cx="5" cy="5" r="3">' +
+            '<animate attributeName="opacity" from=".2" to="1" begin="0s" dur=".3s" fill="freeze"/>' +
+            '</circle></svg>';
+        const pulse = box.querySelector('animate');
+        let ends = 0;
+        pulse.addEventListener('endEvent', () => {
+            if (++ends === 2) el.hidden = !el.hidden;
+            else if (el.hidden) pulse.setAttribute('begin', '2.6s');
+        });
+        root.append(box);
+    """
+    defaults = component + """
+        customElements.define('catalog-card', class extends HTMLElement {
+            constructor() { super(); this.attachInternals().ariaBusy = 'true'; }
+        });
+    """
+    scripts.update({
+        "restart": restart + "pulse.beginElementAt(2.6)",
+        "reschedule": restart + "el.hidden = true",
+        "svg-hide": svg_event,
+        "svg-show": svg_event + "el.hidden = true",
+        "busy-default": defaults,
+        "override": defaults + "host.setAttribute('aria-busy', 'false')",
+        "shadow": component + "inner.append(css)",
+        "unbound": """const a = new Animation(new KeyframeEffect(null, [], 1700), document.timeline);
+            a.onfinish = () => el.hidden = true; a.play();""",
+        "detached": """const a = document.createElement('div').animate([], 1750);
+            a.finished.then(() => el.hidden = true);""",
+        "ancestor": component + "root.append(css)",
+        "declarative": """const fragment = document.createElement('div');
+            fragment.setHTMLUnsafe('<catalog-card><template shadowrootmode="open">' +
+                '<style>section {animation:hide .1s 1.8s forwards} @keyframes hide {to {visibility:hidden}}</style>' +
+                '<section></section></template></catalog-card>');
+            document.body.append(fragment);
+            fragment.firstChild.shadowRoot.querySelector('section').append(el);""",
+        "sibling": component + """root.querySelector('div').animate([{height:'0px'}, {height:'960px'}],
+                {delay:1850, duration:100, fill:'forwards'});""",
+        "busy-root": component + "root.querySelector('section').setAttribute('aria-busy','true')",
+        "appear": component + """css.textContent = '@keyframes show {to {visibility:visible}}' +
+                'h1 {visibility:hidden; animation:show .1s 3s forwards}'; inner.append(css);""",
+    })
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -288,6 +353,47 @@ class Completion(unittest.TestCase):
                         else:
                             with self.assertRaisesRegex(ValueError, "browser"):
                                 self.submit(root, file)
+                            self.assertNotIn("P1-1", pp.read(root)["results"])
+                            self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
+
+    def test_svg_and_component_state(self):
+        for case in ("mobile", "navigation"):
+            for mode, want in (("restart", "FAIL"), ("reschedule", "PASS"),
+                               ("svg-hide", "FAIL"), ("svg-show", "PASS"),
+                               ("busy-default", "NOT_RUN"), ("override", "PASS")):
+                with self.subTest(case=case, mode=mode), tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                    root = Path(temp)
+                    approved(root)
+                    result, proof = self.verify_screen(root, url, state, case, mode)
+                    self.assertEqual(result["status"], want)
+                    if want == "PASS":
+                        self.submit(root, proof)
+                        self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "browser"):
+                            self.submit(root, proof)
+                        self.assertNotIn("P1-1", pp.read(root)["results"])
+                        self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
+
+    def test_web_component_result(self):
+        for case in ("mobile", "navigation"):
+            with tempfile.TemporaryDirectory() as temp, dynamic_screen() as (url, state):
+                root = Path(temp)
+                approved(root)
+                modes = ["shadow", "ancestor", "declarative", "unbound", "detached", "busy-root"]
+                if case == "mobile":
+                    modes.append("sibling")
+                for mode in modes + ["appear"]:
+                    with self.subTest(case=case, mode=mode):
+                        result, proof = self.verify_screen(root, url, state, case, mode)
+                        if mode == "appear":
+                            self.assertEqual(result["status"], "PASS")
+                            self.submit(root, proof)
+                            self.assertEqual(pp.read(root)["results"]["P1-1"]["status"], "VERIFIED")
+                        else:
+                            self.assertEqual(result["status"], "NOT_RUN" if mode == "busy-root" else "FAIL")
+                            with self.assertRaisesRegex(ValueError, "browser"):
+                                self.submit(root, proof)
                             self.assertNotIn("P1-1", pp.read(root)["results"])
                             self.assertNotEqual(plans.current(root)["tasks"][0]["status"], "VERIFIED")
 
