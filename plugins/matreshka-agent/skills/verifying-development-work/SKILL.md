@@ -78,6 +78,12 @@ For each check record:
 
 Avoid huge logs. Preserve safe references. Never include credentials/tokens/private payloads/source-brief secrets/cookies/auth headers/environment values/personal browser data.
 
+## Verify structured fields in saved HTML
+
+Use Scrapling when the check requires extracting the same fields across several HTML fixtures or exports, or when the user requests repeatable extraction. For a one-off text check, inspect the HTML or browser snapshot directly. Parse only saved, task-scoped HTML with the available Scrapling installation or the project's existing HTML parser.
+
+Check selectors against a representative file, then compare extracted fields and counts with expected results. Record the source and any missing or duplicate records. Use this as evidence of HTML structure and content. Verify rendering and interactive behavior through browser checks when those claims are required.
+
 ## Verify browser E2E safely when applicable
 
 When browser E2E required or repository quality gate includes it, apply `references/browser-e2e.md` before running.
