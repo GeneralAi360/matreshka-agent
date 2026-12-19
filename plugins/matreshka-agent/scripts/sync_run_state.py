@@ -669,7 +669,7 @@ def render_summary(state: dict[str, Any]) -> str:
     pct = int(100 * complete / applicable + .5) if applicable else None
     waiting = state.get("waitingForUser") or {}
     action = field(waiting, "question") if waiting else field(state, "nextAction", "Пока не определён")
-    checkpoint = field(state, "lastVerifiedCheckpoint", "Первый результат появится после проверки.")
+    checkpoint = field(state, "lastVerifiedCheckpoint", "Актуального подтверждения пока нет.")
     progress_note = bilingual(f"Пройдено этапов: {complete} из {applicable}", f"Stages complete: {complete} of {applicable}")
     tasks = state.get("tasks", [])
     applicable_tasks = [task for task in tasks if phase(task.get("status"))[0] != "skipped"]
@@ -889,6 +889,12 @@ def apply_progress(state: dict[str, Any], event: dict[str, Any]) -> None:
             for name in ("title", "titleEn"):
                 if name in change and (not isinstance(change[name], str) or not change[name].strip()):
                     raise StateError(f"invalid {group} title")
+            # A task can be reopened while its parent phase stays ACTIVE.
+            # Older snapshots lack task bindings, so discard an ambiguous claim.
+            if (group == "tasks" and row.get("status") in project_plan.SUCCESS
+                    and status not in project_plan.SUCCESS
+                    and (not state.get("checkpointTasks") or ident in state["checkpointTasks"])):
+                project_plan.clear_checkpoint(state)
             if group == "tasks" and status in {"VERIFIED", "PASS"} and row.get("status") != status:
                 proof = event.get("lastVerifiedCheckpoint")
                 if not isinstance(proof, str) or not proof.strip():
@@ -912,6 +918,9 @@ def apply_progress(state: dict[str, Any], event: dict[str, Any]) -> None:
             row.update(change)
             if group == "tasks" and (not isinstance(row.get("title"), str) or not row["title"].strip()):
                 raise StateError("a new task needs a readable title")
+    if "lastVerifiedCheckpoint" in event:
+        state["checkpointTasks"] = [item["id"] for item in event.get("tasks", [])
+                                    if item["status"] in project_plan.SUCCESS]
     for key in text_fields:
         if key in event:
             if not isinstance(event[key], str) or not event[key].strip():

@@ -131,6 +131,9 @@ class Attempt:
             if status == "PASS":
                 pp.require(row["reason"] == "RUNNING" and count > 0 and reason == "OBSERVED",
                            "missing browser observation")
+                if self.args.case in ("mobile", "navigation"):
+                    pp.require(self.stats.get("completedRequests") == count, "incomplete browser observation")
+                    row["completedRequests"] = count
             if self.received:
                 used = record.setdefault("visualDecisions", [])
                 if self.received not in used:

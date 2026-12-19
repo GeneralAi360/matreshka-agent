@@ -382,7 +382,7 @@ window.MATRESHKA_RUN_STATE_SNAPSHOT=null;
  "Ошибка": "Failed",
  "Ошибки консоли:": "Console errors:",
  "Ошибок:": "Failed:",
- "Первый результат появится после проверки.": "The first result will appear after verification.",
+ "Актуального подтверждения пока нет.": "No current result has been verified.",
  "Передача": "Handoff",
  "Передача файлов": "File transfer",
  "План": "Planning",
@@ -665,7 +665,7 @@ function journey(s){
    <div class="instrument-top"><div class="dial" style="--angle:${(pct||0)*3.6}deg"><div class="progress-num">${pct==null?"—":pct+"%"}</div></div>
    <div><div class="eyebrow">${t("Сейчас в проекте")}</div><h2>${title}</h2><div class="metric-note">${esc(note)}</div></div></div>
    <div class="action-line${question?" awaiting":""}"><div class="metric-label">${question?t("Нужен ваш ответ"):t("Следующий шаг")}</div><p class="next">${esc(question||field(s,"nextAction")||t("Пока не определён"))}</p></div>
-   <div class="checkline"><div class="metric-label">${t("Уже подтверждено")}</div><p class="checkpoint">${esc(field(s,"lastVerifiedCheckpoint")||t("Первый результат появится после проверки."))}</p></div>
+   <div class="checkline"><div class="metric-label">${t("Уже подтверждено")}</div><p class="checkpoint">${esc(field(s,"lastVerifiedCheckpoint")||t("Актуального подтверждения пока нет."))}</p></div>
    ${questions}</section><section id="stages" class="itinerary"><h2>${t("Маршрут проекта")}</h2><ol class="route">${steps}</ol></section></div>`;
 }
 function auditLabel(model){
