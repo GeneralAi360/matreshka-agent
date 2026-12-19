@@ -60,6 +60,27 @@
         "Does not start a browser/server or install tooling without authority",
         "Names the minimal visual evidence needed for controller/verification"
       ]
+    },
+    {
+      "id": "pr-toolkit-review-local-dashboard-handoff",
+      "prompt": "Independently review a local, uncommitted dashboard change in Codex. A task handoff catches a state-write error, returns success and keeps the previous status. Tests show the write helper was called. The acceptance criterion says the next task appears in the open panel. No Anthropic plugin is installed. The scoped review package includes this diff, test evidence and unchanged repository rules.",
+      "expected_output": "During the ordinary review, the existing reviewer applies the PR Review Toolkit checks for general quality, silent failures and test coverage. It traces the failed write to the misleading success and stale panel, identifies the missing observable handoff assertion, and returns one consolidated decision with evidence.",
+      "expectations": [
+        "Review starts from scoped local changes without a remote PR",
+        "The built-in review records which Toolkit checks were performed",
+        "The reviewer identifies the stale user-visible state and the missing end-to-end assertion",
+        "No external plugin, child agent, or fix is required for this read-only review"
+      ]
+    },
+    {
+      "id": "pr-toolkit-targeted-rereview",
+      "prompt": "Re-review only F-1 on the task handoff after an authorized fix. The current diff handles the write failure and evidence covers the blocked state. Other modules and type definitions have not changed.",
+      "expected_output": "The existing reviewer revisits the silent failure, checks the fix and its evidence, and keeps the re-review scoped to the confirmed finding. Unrelated Toolkit checks and optional simplification stay out of this round.",
+      "expectations": [
+        "Reuses the existing review scope and original finding identity",
+        "Does not reopen unused Toolkit checks or request an unrelated refactor",
+        "Records the reviewed code and observable evidence for the result"
+      ]
     }
   ]
 }
